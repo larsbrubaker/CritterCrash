@@ -1,4 +1,6 @@
-//! The pad's HTTP and WebSocket server: one accept thread, one thread per connection.
+//! The pad's HTTP and WebSocket server: one accept thread, one thread per connection. Each
+//! connection and request is logged to stderr ("pad: ..."), so a phone that cannot connect shows
+//! whether it reached the desktop at all.
 //!
 //! `GET /` answers with the controller page; `GET /ws` upgrades to a WebSocket the page streams
 //! stick messages over (see `message`). The newest WebSocket connection drives: messages from an
@@ -56,7 +58,8 @@ pub(crate) fn accept_loop(
     let mut workers: Vec<JoinHandle<()>> = Vec::new();
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
-            Ok((stream, _)) => {
+            Ok((stream, peer)) => {
+                eprintln!("pad: connection from {peer}");
                 let shared = Arc::clone(&shared);
                 let stop = Arc::clone(&stop);
                 workers.push(thread::spawn(move || serve(stream, &shared, &stop)));
@@ -78,9 +81,18 @@ fn serve(stream: TcpStream, shared: &Mutex<Shared>, stop: &AtomicBool) {
         return;
     }
     let Some(head) = peek_head(&stream, stop) else {
+        eprintln!("pad: no readable request (an encrypted https attempt, or nothing sent)");
         return;
     };
     let path = request_path(&head);
+    let first = head
+        .lines()
+        .next()
+        .unwrap_or("")
+        .chars()
+        .take(80)
+        .collect::<String>();
+    eprintln!("pad: request {first:?}");
     match path.as_deref() {
         Some("/ws") => serve_socket(stream, shared, stop),
         Some("/") | Some("/index.html") => {
@@ -170,8 +182,10 @@ fn read_head(stream: &mut TcpStream, buffer: &mut [u8]) -> std::io::Result<()> {
 /// Runs one WebSocket: takes the drive, applies its messages while it is the driver.
 fn serve_socket(stream: TcpStream, shared: &Mutex<Shared>, stop: &AtomicBool) {
     let Ok(mut socket) = tungstenite::accept(stream) else {
+        eprintln!("pad: the WebSocket handshake failed");
         return;
     };
+    eprintln!("pad: a controller connected");
     if socket
         .get_ref()
         .set_read_timeout(Some(WS_READ_TIMEOUT))

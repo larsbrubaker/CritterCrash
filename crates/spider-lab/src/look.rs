@@ -189,7 +189,8 @@ pub fn scene(lab: &Lab, _aspect: f32) -> Scene {
             if x.abs() > half - tile / 2.0 || y.abs() > half - tile / 2.0 {
                 continue;
             }
-            let color = crate::room::colors::GROUND[((i + j).rem_euclid(2)) as usize];
+            let color = crate::room::colors::GROUND
+                [((cx as i32 + i + cy as i32 + j).rem_euclid(2)) as usize];
             instances.push(
                 Instance::new(
                     Shape::Box,
