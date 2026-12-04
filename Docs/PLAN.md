@@ -5,8 +5,8 @@ hexapod tank: a low, armoured, six-legged walker. You leave base, fight through 
 weapons that fire on their own, haul salvage home, heal, upgrade and push into the next
 territory. It is one continuous world that keeps opening up.
 
-It runs in the browser first (phone, tablet, desktop) at **oneanddone.games**, the first game on
-the One and Done platform. It is built on the XRPG engine (Rust, agg-gui, wgpu, wasm).
+It runs in the browser first (phone, tablet, desktop) at **obliterhex.com**, and is the first
+game on the One and Done platform (**oneanddone.games**), which holds the accounts and saves. It is built on the XRPG engine (Rust, agg-gui, wgpu, wasm).
 
 | Read next | For |
 |---|---|
@@ -103,7 +103,7 @@ Each one ends with something you can play on a phone at a URL.
 | M1 | **Fight** | Kill a swarm with one automatic weapon, take damage, collect salvage, fill the hold, return to base to heal and unload. |
 | M2 | **Charge and shield** | Squat and charge with the light and sound ramp, release the double-damage blast; shield through a pack on energy. |
 | M3 | **Grow** | Spend salvage on upgrades, unlock a second and third weapon slot, evolve a weapon, beat the first Warden, enter territory 2. |
-| M4 | **Platform** | Play at oneanddone.games, sign in, and continue the same save on another device. Leaderboards. |
+| M4 | **Platform** | Play at obliterhex.com, sign in, and continue the same save on another device. Leaderboards. |
 | M5 | **Together** | Scan a friend's QR code and play co-op peer to peer, relayed when a direct link fails. |
 | M6 | **Content** | Six territories, final art for the tank, sound, music, onboarding. |
 

@@ -6,8 +6,10 @@ thisguygames.com and instant-astronomer.com).
 
 ## 1. What it does
 
-1. **Serves the games**: `oneanddone.games` is a portal listing the games; each game is at
-   `oneanddone.games/<game>` (for example `/obliterhex`), so one sign-in covers them all.
+1. **Serves the games**: `oneanddone.games` is a portal listing the games. Each game is at
+   `oneanddone.games/<game>` (for example `/obliterhex`), and a game with its own domain is also
+   served there: **obliterhex.com** is ObliterHex's home and the address we advertise.
+   One account covers every game, whichever address it's played at (see Domains below).
 2. **Accounts** that work on any device.
 3. **Cloud saves**: progress follows you from phone to tablet to desktop.
 4. **Leaderboards and stats.**
@@ -40,7 +42,23 @@ wanting authoritative game servers later.
 **A shared crate** (`oad-protocol`) defines every message, save format and API type. It builds
 for the game (wasm and native) and for the server, so client and server never disagree.
 
-## 3. Accounts
+## 3. Domains
+
+| Address | Serves |
+|---|---|
+| `obliterhex.com` | The game itself (the main address for players) and its share and join links |
+| `oneanddone.games` | The portal of all games; `/obliterhex` serves the same build |
+| `api.oneanddone.games` | The shared API: accounts, saves, leaderboards, rooms |
+
+- Both domains are on Lars's Cloudflare account, so one Worker deployment can serve both.
+- **Passkeys are tied to one domain.** The account's passkeys belong to `oneanddone.games`, and
+  `oneanddone.games/.well-known/webauthn` lists `obliterhex.com` as a related origin, so the same
+  passkey signs you in on either address (supported in current Chrome and Safari; the email link
+  is the fallback where it isn't).
+- Saves made while playing at either address are the same account's saves, because both talk to
+  `api.oneanddone.games`.
+
+## 4. Accounts
 
 - **Play first, sign in later.** A new player gets a guest identity on their device and plays
   at once. Signing in later keeps that guest's progress.
@@ -48,7 +66,7 @@ for the game (wasm and native) and for the server, so client and server never di
   as the fallback. Sign in with Apple and Google can come later.
 - **Sessions**: a short-lived signed token (JWT) plus a refresh token in an HttpOnly cookie.
 
-## 4. Cloud saves
+## 5. Cloud saves
 
 - The game is **offline-first**: it always saves locally (IndexedDB in the browser) and syncs
   when it can.
@@ -60,11 +78,11 @@ for the game (wasm and native) and for the server, so client and server never di
   their command log; because the simulation is deterministic, the server (or a nightly job) can
   replay the top entries to verify them.
 
-## 5. Matchmaking by QR code
+## 6. Matchmaking by QR code
 
 1. A host taps **Play with a friend**. The game asks the API for a room; a Durable Object is
    created and returns a short code, for example `HEX-7K2Q`.
-2. The game shows a QR code for `https://oneanddone.games/j/HEX-7K2Q` and the code in text.
+2. The game shows a QR code for `https://obliterhex.com/j/HEX-7K2Q` and the code in text.
 3. The friend scans it with their phone camera (no app needed: it opens the game in the
    browser) or types the code into the game.
 4. Both connect to the room's Durable Object by WebSocket, which passes WebRTC offers, answers
@@ -74,7 +92,7 @@ for the game (wasm and native) and for the server, so client and server never di
 
 Public matchmaking (find strangers) can use the same rooms with a queue in a Durable Object.
 
-## 6. Peer-to-peer play
+## 7. Peer-to-peer play
 
 - **Netcode**: deterministic lockstep with rollback. Each peer sends only its inputs for each
   tick; every peer simulates the same world. Late inputs are predicted and corrected by rolling
@@ -85,15 +103,15 @@ Public matchmaking (find strangers) can use the same rooms with a queue in a Dur
 - **Host leaving**: the session can move to another peer, since every peer has the whole world.
 - **Browser**: WebRTC through `web-sys`. **Native**: the `webrtc` Rust crate (or `str0m`).
 
-## 7. Order of work
+## 8. Order of work
 
-1. Static hosting at oneanddone.games with a portal page and the M0 web build. (M0)
+1. Static hosting: the M0 web build at obliterhex.com, and the portal page at oneanddone.games. (M0)
 2. Guest identities and cloud saves. (M4)
 3. Passkey sign-in and account linking. (M4)
 4. Leaderboards. (M4)
 5. Rooms, QR codes, signalling, TURN, and P2P co-op. (M5)
 
-## 8. Decisions for Lars
+## 9. Decisions for Lars
 
 1. **Workers (recommended) or an axum server** for the backend?
 2. **Repo**: a separate `Platform` repo (recommended: it serves every game) or inside ObliterHex?
