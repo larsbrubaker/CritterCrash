@@ -5,7 +5,26 @@ six-legged hexapod tank: walk it with a joystick, let its weapons fire on their 
 home, upgrade, and push into new territory. It is the first game on **greatfriendsgames.com**, built on
 the shared Great Friends Games engine (GFG-Engine) in Rust, being split out of [XRPG](../XRPG).
 
-Status: planning. Nothing is built yet.
+Status: **M0, the walking tank, works**: a proxy hexapod on its base, walked with a floating touch
+stick, WASD or the arrows, or a gamepad. Its body rises, sinks, pitches and rolls over its six
+legs (GFG-Engine's `gfg_anim::legs`).
+
+## Build and play
+
+```bash
+git submodule update --init && scripts/setup.sh   # once: links libs/ to the engine and libraries
+web/build.sh && python3 -m http.server -d web 8080   # then open http://localhost:8080
+cargo run -p obliterhex-native                        # or a desktop window
+scripts/gates.sh                                      # fmt, clippy, tests, wasm: must pass to land
+```
+
+| Crate | What it is |
+|---|---|
+| `crates/obliterhex` | The game: content (`assets/`), simulation, scene, the view widget |
+| `crates/obliterhex-web` | The browser shell |
+| `crates/obliterhex-native` | The desktop shell, with `--screenshot` for checking frames |
+
+## Docs
 
 | Doc | What's in it |
 |---|---|
