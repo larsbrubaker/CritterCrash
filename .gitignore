@@ -3,3 +3,4 @@
 /web/pkg
 .env
 .DS_Store
+/web/.wrangler

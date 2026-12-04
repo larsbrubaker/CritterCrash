@@ -1,0 +1,15 @@
+# obliterhex.com: the browser game served as static files from this folder by Cloudflare
+# (Workers static assets, no Worker code). `web/deploy.sh` builds web/pkg and deploys it.
+# The platform plan (GreatFriendsGames/Docs/PLATFORM.md, "Releasing a game") later moves game
+# builds to R2 with staging and production pointers; until then a deploy is this folder.
+name = "obliterhex"
+compatibility_date = "2026-12-01"
+
+routes = [
+  { pattern = "obliterhex.com", custom_domain = true },
+  { pattern = "www.obliterhex.com", custom_domain = true },
+]
+
+[assets]
+directory = "."
+not_found_handling = "single-page-application"

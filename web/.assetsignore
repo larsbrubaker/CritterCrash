@@ -1,0 +1,6 @@
+# Files in web/ that are not part of the game (wrangler.toml's assets directory is this folder).
+build.sh
+deploy.sh
+wrangler.toml
+.assetsignore
+.wrangler
