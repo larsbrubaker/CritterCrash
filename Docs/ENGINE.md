@@ -1,58 +1,95 @@
-# ObliterHex on XRPG
+# The shared engine
 
-XRPG is an engine in pure Rust on agg-gui: deterministic fixed-tick simulation (xrpg-core),
-physics (xrpg-physics on box3d-rust), animation (xrpg-anim), a wgpu 3D renderer (xrpg-render),
-the app and its MCP developer tools (xrpg-app), and shells for the desktop (xrpg-native) and the
-browser (xrpg-web). Its rule is that **engine code never names a game**: a game is the content
-under `assets/`.
+ObliterHex, XRPG's RPG (Lionbane) and our later games all run on **one common library**: the
+engine and the game systems more than one game needs. Working name: **OAD Engine** (crates
+`oad-*`), in its own repo, `OneAndDone/Engine`. The final name is Lars's call.
 
 ## 1. How the repos fit
 
 ```
 OneAndDone/
-  XRPG/          the engine (moved here from ~/Development/XRPG), its own repo
-  ObliterHex/    this game: its own repo
-    engine/      XRPG as a git submodule pinned to a commit
-    crates/      game-specific code XRPG must not hold (if any; see below)
-    assets/      the game: data, levels, meshes, sounds
-  Platform/      later: the oneanddone.games server and portal (PLATFORM.md)
+  Engine/        the shared library: engine + shared game systems, its own repo
+  XRPG/          the RPG: its RPG systems on the engine, plus Lionbane's content
+  ObliterHex/    the arcade game: its systems on the engine, plus its content
+  Platform/      the oneanddone.games server and portal (PLATFORM.md)
 ```
 
-ObliterHex follows XRPG's own rule: where it can, the game is **data**. Where it needs a new
-capability (a twin-stick-style camera, a virtual joystick, procedural leg IK, a charge or shield
-ability), that capability is built **in XRPG**, in general terms (a "channelled ability", a
-"toggle ability with an energy drain", "procedural multi-leg gait"), so it serves any game.
-ObliterHex only adds game crates if something is truly specific to it.
+Each game pins the Engine as a **git submodule** at `engine/`, the way XRPG already pins agg-gui
+and its siblings. Engine fixes go upstream first, then each game moves its pin when it's ready,
+so one game's change never breaks another game mid-flight.
 
-## 2. What we reuse as-is
+## 2. What goes where
 
-- **Determinism and Commands.** XRPG's world changes only through `Command`s on fixed ticks with
-  seeded randomness. That is exactly what peer-to-peer co-op needs: peers exchange inputs, not
-  state, and rollback stays possible. It also lets the server check a leaderboard run by
-  replaying it.
-- **Physics, pathing, animation, rendering, audio, the developer tools (MCP).**
-- **The browser shell** (agg-gui-web-shell), already building to wasm.
-- **The art bridge** (xrpg-art) for Blender bakes and textures.
+The rule: **if two games could use it, it's in the Engine.** A game's repo holds only the
+systems unique to its genre, and its content.
 
-## 3. What XRPG has to gain for ObliterHex
+| Layer | Engine (shared) | XRPG (the RPG) | ObliterHex (the arcade game) |
+|---|---|---|---|
+| Simulation | Fixed ticks, `Command`s, seeded randomness, reflection (`Declare`), saves, content catalog, formulas, scripts and triggers | | |
+| World | Levels, ground and heights, water, walkable areas, regions, zones, doors, collision | | |
+| Movement | Physics (box3d), pathing, bodies, footing | | |
+| Combat core | Health, damage, factions, projectiles, loot drops, status effects, abilities (instant, channelled, toggled with a resource drain) | SPECIAL-style rules, dice, talents, spells, stealth, wards, traps | Automatic weapons, weapon evolution, charge and shield as data on the ability system, waves and swarms |
+| Progression | Experience, currencies, upgrades, unlocks | Character sheet, races, quests, journal | Hold and salvage, base buildings, territories and barriers |
+| People | Items, containers, equipment | Dialogue, conversation, trade, shops, party, mood | |
+| Animation | Skinned figures, clips, IK, procedural gaits (now multi-leg too), cloth | Faces, gaze, grips | Hexapod gait |
+| Presentation | wgpu renderer, cameras (isometric, top-down follow), particles, audio, HUD toolkit, menus, options, saves panel, fonts | RPG HUD, inventory, sheet, map, dice show | Mobile HUD, joystick, Charge and Shield buttons |
+| Input | Keyboard, mouse, gamepad, **touch and virtual joysticks** | | |
+| Platforms | Desktop shell, **browser shell (first-class)**, later mobile shells | | |
+| Tools | MCP developer tools, level editor, art bridge (Blender, textures), headless test harness, gates | RPG-specific tools | ObliterHex-specific tools |
+| Online | **Networking**: P2P rollback sessions (WebRTC), platform client (accounts, cloud saves, leaderboards, rooms, QR) | | |
 
-| Gap | Why ObliterHex needs it | Notes |
+The `oad-protocol` crate (shared message, save and API types) lives in the Engine too, so the
+Platform server and every game build against the same types.
+
+## 3. How we get there from XRPG
+
+XRPG today has about 230,000 lines of Rust. Its rule that "engine code never names a product"
+means the game-specific *content* is already separate, but its RPG *systems* (dialogue, spells,
+talents, races, trade, dice and more) live in the same crates as the engine (`xrpg-core` holds
+both, about 63,000 lines; `xrpg-app` about 101,000). So the work is a split, done in stages that
+each leave Lionbane playing and `scripts/gates.sh` green:
+
+1. **Audit.** Tag every module in `xrpg-core`, `xrpg-app` and `xrpg-render` as *engine*,
+   *shared game system* or *RPG*, and list the dependencies that cross the line (for example,
+   combat reaching into talents). This produces the cut list. No code changes.
+2. **Make the seams.** Inside XRPG, break the cross-line dependencies: the engine side defines
+   traits and data hooks, and the RPG side plugs into them (for example, damage asks a
+   "modifier" hook instead of reading talents). Still one repo, still green.
+3. **Split crates in place.** Move the engine modules into `oad-*` crates inside XRPG's
+   workspace, and the RPG modules into `xrpg-*` crates on top. Still one repo.
+4. **Move the engine crates out** into the Engine repo with their history (`git filter-repo`),
+   along with the submodules (agg-gui and its siblings), the gates and the art bridge. XRPG
+   takes the Engine as a submodule.
+5. **Grow the engine for ObliterHex**: browser first, touch, top-down camera, multi-leg gait,
+   the ability system with channelled and toggled abilities, automatic weapons on the combat
+   core, networking.
+
+ObliterHex doesn't have to wait for stage 4. It can start on XRPG's crates as a submodule and
+switch its dependencies to `oad-*` when the split lands, since the crates keep their APIs
+through the move.
+
+## 4. What the Engine must gain (from ObliterHex's needs)
+
+| Gap | Why | Notes |
 |---|---|---|
-| **The browser is the main platform** | XRPG treats the browser as "after the first release, if at all". ObliterHex is mostly played in mobile browsers. | The biggest change in priority. Needs Lars's say-so in XRPG's CLAUDE.md. |
-| **WebGL2 fallback for the 3D renderer** | xrpg-render's wasm build only enables WebGPU. Safari on iOS 26+ and Chrome on Android have WebGPU, but older phones and some Android browsers don't. | Decide the minimum devices, then decide whether WebGL2 is needed. |
-| **Touch input** | A floating virtual joystick and on-screen buttons, multi-touch (move and press at once). | Belongs in agg-gui (touch events) plus an XRPG input layer. |
-| **Mobile performance budget** | 60 fps on a mid-range phone with hundreds of enemies and projectiles. | Instanced drawing, simple shaders, and a mobile quality tier. |
-| **Real-time action combat** | XRPG's rules are an RPG with an action bar and pause. ObliterHex needs automatic weapons, projectiles, waves and swarms. | A new general ruleset in XRPG's data, next to the RPG one. |
-| **Top-down follow camera** | Fixed north-up camera with look-ahead, portrait aspect. | A camera mode, chosen by data. |
-| **Procedural multi-leg gait** | The hexapod's legs plant on the ground and step in tripods. | Fits xrpg-anim as IK on top of clips. |
-| **Networking** | Peer-to-peer co-op (WebRTC) and a client for the platform's accounts and saves. | New library crate, wasm and native. |
-| **Small downloads** | A phone on mobile data should be playing in seconds. | Streamed assets, compressed textures, a small first load. |
+| **The browser is a first-class platform** | ObliterHex is mostly played in mobile browsers. XRPG's rules call the browser "after the first release, if at all". | Needs Lars's say-so; XRPG's CLAUDE.md changes with it. |
+| **WebGL2 fallback for the 3D renderer** | The renderer's browser build only enables WebGPU; older phones and some Android browsers lack it. | Depends on the minimum devices we promise. |
+| **Touch input** | Floating joystick and buttons, multi-touch. | agg-gui touch events, then an engine input layer. |
+| **Mobile performance** | 60 fps on a mid-range phone with hundreds of enemies and projectiles. | Instancing, a mobile quality tier, frame budget tests. |
+| **Real-time action combat** | Projectiles, automatic weapons, swarms, on the shared combat core. | |
+| **Top-down follow camera** | North-up, look-ahead, portrait. | A camera mode chosen by data. |
+| **Multi-leg procedural gait** | The hexapod. | IK in the animation crate. |
+| **Networking** | P2P co-op and the platform client. | New crates, wasm and native. |
+| **Small downloads** | Playing within seconds on mobile data. | Streamed assets, compressed textures. |
 
-## 4. Open engine questions
+## 5. Decisions for Lars
 
-1. Do we keep XRPG one engine for both Lionbane and ObliterHex (recommended: shared fixes, one
-   codebase), or fork it?
-2. The minimum devices we promise (for example iPhone 12 and a 2021 mid-range Android). This
-   decides WebGL2 and the performance budget.
-3. Is a native mobile app (App Store, Play Store) wanted later, or is the web enough? It changes
-   how much we invest in the native mobile shells now.
+1. **The Engine's name** (and so its crate prefix).
+2. **Is XRPG still the RPG's name** once the engine leaves it, or does that repo become
+   "Lionbane"?
+3. **Order**: run the split (stages 1 to 4) before ObliterHex's M0, or start ObliterHex on
+   XRPG's crates now and split alongside? We recommend starting the **audit (stage 1) now**
+   and building ObliterHex's M0 in parallel, because M0 needs mostly engine parts (rendering,
+   input, the browser shell) that will clearly land on the engine side.
+4. **Minimum devices** (decides WebGL2 and the performance budget).
+5. **Native mobile apps later**, or the web only?
