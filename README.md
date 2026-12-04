@@ -15,6 +15,7 @@ legs (GFG-Engine's `gfg_anim::legs`).
 git submodule update --init && scripts/setup.sh   # once: links libs/ to the engine and libraries
 web/build.sh && python3 -m http.server -d web 8080   # then open http://localhost:8080
 cargo run -p obliterhex-native                        # or a desktop window
+web/deploy.sh                                         # build and deploy to https://obliterhex.com
 scripts/gates.sh                                      # fmt, clippy, tests, wasm: must pass to land
 ```
 
