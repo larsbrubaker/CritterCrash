@@ -2,33 +2,9 @@
   "format": 1,
   "kind": "derived",
   "made_by": "xrpg-art meshy check, Blender 5.3.0",
-  "source": "art/blender/check_meshy.py",
+  "source": "gfg-engine:crates/gfg-art/blender/check_meshy.py",
   "source_sha256": "b70ef180e536f9d4d719aa8324df14e702fa2919d703a0e71e53234131e1e12d",
   "inputs": [
-    {
-      "path": "art/blender/bake_common.py",
-      "sha256": "0e92f0d88d9f1396ea350272f2c6a07086ac2bf187e045b0405ae70c38529a11"
-    },
-    {
-      "path": "art/blender/bake_detail.py",
-      "sha256": "475784abde3862450749106e9b3cd626c1e8fa96b69ae4d419224467c0ced997"
-    },
-    {
-      "path": "art/blender/bake_meshy.py",
-      "sha256": "03dbfeb52933d511a4c7d548153d4a325cc9f083bef778b1f8c8dd219890db6a"
-    },
-    {
-      "path": "art/blender/body_dims.py",
-      "sha256": "13d63d8f735e99ac2d5e2c6bb26970058067093c73ac0abca604ad239fc5c201"
-    },
-    {
-      "path": "art/blender/check_gear.py",
-      "sha256": "e88e8b1b7d334fd53f75aadc698b570b2c96e2656475c2d402c4b2cfe5e2c8e1"
-    },
-    {
-      "path": "art/blender/meshy_fit.py",
-      "sha256": "b98bcb96f6076276687b5a73494278e63e3579ff0a7133287253a97bfa04dcc9"
-    },
     {
       "path": "art/generated/meshy/crawler/concept.png",
       "sha256": "e201b5ac7e7832dd8b9ac0bfec1c5db8c3d7c1a781758ec3fa41008de6625f53"
@@ -44,6 +20,30 @@
     {
       "path": "assets/meshes/crawler.glb",
       "sha256": "094c4e1548bc5c92e634d57314786a24bf50aae76e278ab27b15e34b5e77dee1"
+    },
+    {
+      "path": "gfg-engine:crates/gfg-art/blender/bake_common.py",
+      "sha256": "0e92f0d88d9f1396ea350272f2c6a07086ac2bf187e045b0405ae70c38529a11"
+    },
+    {
+      "path": "gfg-engine:crates/gfg-art/blender/bake_detail.py",
+      "sha256": "475784abde3862450749106e9b3cd626c1e8fa96b69ae4d419224467c0ced997"
+    },
+    {
+      "path": "gfg-engine:crates/gfg-art/blender/bake_meshy.py",
+      "sha256": "03dbfeb52933d511a4c7d548153d4a325cc9f083bef778b1f8c8dd219890db6a"
+    },
+    {
+      "path": "gfg-engine:crates/gfg-art/blender/body_dims.py",
+      "sha256": "13d63d8f735e99ac2d5e2c6bb26970058067093c73ac0abca604ad239fc5c201"
+    },
+    {
+      "path": "gfg-engine:crates/gfg-art/blender/check_gear.py",
+      "sha256": "e88e8b1b7d334fd53f75aadc698b570b2c96e2656475c2d402c4b2cfe5e2c8e1"
+    },
+    {
+      "path": "gfg-engine:crates/gfg-art/blender/meshy_fit.py",
+      "sha256": "b98bcb96f6076276687b5a73494278e63e3579ff0a7133287253a97bfa04dcc9"
     }
   ],
   "source_origin": {
