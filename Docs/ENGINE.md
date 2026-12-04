@@ -1,21 +1,22 @@
 # The shared engine
 
 ObliterHex, XRPG's RPG (Lionbane) and our later games all run on **one common library**: the
-engine and the game systems more than one game needs. Working name: **OAD Engine** (crates
-`oad-*`), in its own repo, `OneAndDone/Engine`. The final name is Lars's call.
+engine and the game systems more than one game needs: **GFG-Engine** (crates `gfg-*`), in its
+own repo, `larsbrubaker/GFG-Engine`.
 
 ## 1. How the repos fit
 
 ```
-OneAndDone/
-  Engine/        the shared library: engine + shared game systems, its own repo
+GreatFriendsGames/
+  GFG-Engine/    the shared library: engine + shared game systems, its own repo
   XRPG/          the RPG: its RPG systems on the engine, plus Lionbane's content
   ObliterHex/    the arcade game: its systems on the engine, plus its content
-  Platform/      the oneanddone.games server and portal (PLATFORM.md)
+  site/          the greatfriendsgames.com site and services (the GFG repo; PLATFORM.md)
 ```
 
-Each game pins the Engine as a **git submodule** at `engine/`, the way XRPG already pins agg-gui
-and its siblings. Engine fixes go upstream first, then each game moves its pin when it's ready,
+Each game pins GFG-Engine as a **git submodule** at `GFG-Engine/`, reached through
+`libs/GFG-Engine` the way XRPG already reaches agg-gui and its siblings (a GFG-Engine checkout
+beside the game is used when there is one). Engine fixes go upstream first, then each game moves its pin when it's ready,
 so one game's change never breaks another game mid-flight.
 
 ## 2. What goes where
@@ -38,7 +39,7 @@ systems unique to its genre, and its content.
 | Tools | MCP developer tools, level editor, art bridge (Blender, textures), headless test harness, gates | RPG-specific tools | ObliterHex-specific tools |
 | Online | **Networking**: P2P rollback sessions (WebRTC), platform client (accounts, cloud saves, leaderboards, rooms, QR) | | |
 
-The `oad-protocol` crate (shared message, save and API types) lives in the Engine too, so the
+The `gfg-protocol` crate (shared message, save and API types) lives in the Engine too, so the
 Platform server and every game build against the same types.
 
 ## 3. How we get there from XRPG
@@ -55,7 +56,7 @@ each leave Lionbane playing and `scripts/gates.sh` green:
 2. **Make the seams.** Inside XRPG, break the cross-line dependencies: the engine side defines
    traits and data hooks, and the RPG side plugs into them (for example, damage asks a
    "modifier" hook instead of reading talents). Still one repo, still green.
-3. **Split crates in place.** Move the engine modules into `oad-*` crates inside XRPG's
+3. **Split crates in place.** Move the engine modules into `gfg-*` crates inside XRPG's
    workspace, and the RPG modules into `xrpg-*` crates on top. Still one repo.
 4. **Move the engine crates out** into the Engine repo with their history (`git filter-repo`),
    along with the submodules (agg-gui and its siblings), the gates and the art bridge. XRPG
@@ -65,7 +66,7 @@ each leave Lionbane playing and `scripts/gates.sh` green:
    core, networking.
 
 ObliterHex doesn't have to wait for stage 4. It can start on XRPG's crates as a submodule and
-switch its dependencies to `oad-*` when the split lands, since the crates keep their APIs
+switch its dependencies to `gfg-*` when the split lands, since the crates keep their APIs
 through the move.
 
 ## 4. What the Engine must gain (from ObliterHex's needs)
@@ -84,12 +85,11 @@ through the move.
 
 ## 5. Decisions for Lars
 
-1. **The Engine's name** (and so its crate prefix).
-2. **Is XRPG still the RPG's name** once the engine leaves it, or does that repo become
+1. **Is XRPG still the RPG's name** once the engine leaves it, or does that repo become
    "Lionbane"?
-3. **Order**: run the split (stages 1 to 4) before ObliterHex's M0, or start ObliterHex on
+2. **Order**: run the split (stages 1 to 4) before ObliterHex's M0, or start ObliterHex on
    XRPG's crates now and split alongside? We recommend starting the **audit (stage 1) now**
    and building ObliterHex's M0 in parallel, because M0 needs mostly engine parts (rendering,
    input, the browser shell) that will clearly land on the engine side.
-4. **Minimum devices** (decides WebGL2 and the performance budget).
-5. **Native mobile apps later**, or the web only?
+3. **Minimum devices** (decides WebGL2 and the performance budget).
+4. **Native mobile apps later**, or the web only?

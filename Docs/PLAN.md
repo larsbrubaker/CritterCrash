@@ -6,7 +6,7 @@ weapons that fire on their own, haul salvage home, heal, upgrade and push into t
 territory. It is one continuous world that keeps opening up.
 
 It runs in the browser first (phone, tablet, desktop) at **obliterhex.com**, and is the first
-game on the One and Done platform (**oneanddone.games**), which holds the accounts and saves. It is built on the shared OneAndDone engine (Rust, agg-gui, wgpu, wasm), which we're splitting
+game on the Great Friends Games platform (**greatfriendsgames.com**), which holds the accounts and saves. It is built on the shared Great Friends Games engine (GFG-Engine) (Rust, agg-gui, wgpu, wasm), which we're splitting
 out of XRPG so every game uses it.
 
 | Read next | For |
@@ -14,7 +14,7 @@ out of XRPG so every game uses it.
 | [HEXAPOD.md](HEXAPOD.md) | The tank: how it moves, fights, charges and shields |
 | [PROGRESSION.md](PROGRESSION.md) | Salvage, upgrades, weapon evolution, territories |
 | [ENGINE.md](ENGINE.md) | The shared engine for all our games, and how we split it out of XRPG |
-| [PLATFORM.md](PLATFORM.md) | oneanddone.games: hosting, accounts, cloud saves, P2P, QR matchmaking |
+| [PLATFORM.md](PLATFORM.md) | What ObliterHex uses of the platform (accounts, saves, P2P, QR) |
 
 ---
 
