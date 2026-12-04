@@ -1,0 +1,20 @@
+# spider-pad: a phone as the physics prototype's controller. The desktop serves a two-stick
+# controller page over the home network and reads the sticks the page streams back; a QR code
+# of the page's address lets the phone find it. Desktop only (it runs a server).
+[package]
+name = "spider-pad"
+description = "A phone as a two-stick controller for the ObliterHex physics prototype"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# MIT OR Apache-2.0: the WebSocket protocol, used synchronously on our own threads.
+tungstenite = "0.30"
+# MIT: a dependency-free QR encoder; the game draws the modules itself.
+qrcodegen = "1.8"
+
+[lints]
+workspace = true

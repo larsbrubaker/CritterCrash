@@ -10,3 +10,6 @@
 [submodule "GFG-Engine"]
 	path = GFG-Engine
 	url = https://github.com/larsbrubaker/GFG-Engine.git
+[submodule "box3d-rust"]
+	path = box3d-rust
+	url = https://github.com/larsbrubaker/box3d-rust

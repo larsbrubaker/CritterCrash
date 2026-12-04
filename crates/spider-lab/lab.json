@@ -1,0 +1,69 @@
+{
+  "body": { "radius": 0.9, "thickness": 0.42, "mass": 40.0, "height": 0.8, "friction": 0.6 },
+  "leg": {
+    "mount_radius": 0.8,
+    "coxa": 0.22,
+    "femur": 0.8,
+    "tibia": 1.05,
+    "foot": 0.14,
+    "thickness": 0.08,
+    "masses": [1.5, 2.5, 2.0],
+    "rest_radius": 2.0,
+    "foot_friction": 1.1,
+    "coxa_limits": [-60.0, 60.0],
+    "femur_limits": [-50.0, 90.0],
+    "knee_limits": [-165.0, -5.0]
+  },
+  "servo": { "gain": 16.0, "max_speed": 14.0, "torque": [500.0, 900.0, 800.0] },
+  "gait": {
+    "step_time": 0.3,
+    "step_height": 0.3,
+    "trigger": 0.38,
+    "settle": 0.08,
+    "lead": 0.55,
+    "clearance": 0.2,
+    "min_step_time": 0.14
+  },
+  "drive": { "walk_speed": 2.4, "turn_rate": 110.0, "crab_speed": 1.4, "accel": 6.0, "lead_time": 0.12 },
+  "assist": {
+    "level": 0.4,
+    "weight_share": 0.7,
+    "height_hertz": 2.5,
+    "tilt_hertz": 3.0,
+    "damping": 0.9,
+    "speed_rate": 5.0,
+    "turn_rate": 8.0,
+    "min_feet": 2
+  },
+  "moves": {
+    "full": 0.85,
+    "flick": 0.5,
+    "window": 0.3,
+    "gear_speed": 5.0,
+    "gear_time": 2.0,
+    "dash_speed": 7.5,
+    "dash_time": 0.45,
+    "slide_drop": 0.3,
+    "slide_time": 0.8,
+    "rear_tilt": 28.0,
+    "rear_rise": 0.35,
+    "slam_speed": 9.0,
+    "slam_time": 0.25,
+    "jump_speed": 6.0,
+    "jump_time": 0.35,
+    "hunker_drop": 0.3,
+    "spin_rate": 540.0,
+    "spin_time": 0.35,
+    "boost": 2.0
+  },
+  "camera": {
+    "pitch_degrees": 50.0,
+    "fov_degrees": 40.0,
+    "near": 13.0,
+    "far": 24.0,
+    "far_speed": 6.0,
+    "turn_follow": 4.0,
+    "zoom_follow": 2.0,
+    "look_ahead": 4.0
+  }
+}
