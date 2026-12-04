@@ -1,0 +1,74 @@
+{
+  "format": 1,
+  "kind": "derived",
+  "made_by": "xrpg-art meshy bake, Blender 5.3.0",
+  "source": "art/blender/bake_meshy.py",
+  "source_sha256": "03dbfeb52933d511a4c7d548153d4a325cc9f083bef778b1f8c8dd219890db6a",
+  "inputs": [
+    {
+      "path": "art/blender/bake_common.py",
+      "sha256": "0e92f0d88d9f1396ea350272f2c6a07086ac2bf187e045b0405ae70c38529a11"
+    },
+    {
+      "path": "art/blender/bake_detail.py",
+      "sha256": "475784abde3862450749106e9b3cd626c1e8fa96b69ae4d419224467c0ced997"
+    },
+    {
+      "path": "art/blender/body_dims.py",
+      "sha256": "13d63d8f735e99ac2d5e2c6bb26970058067093c73ac0abca604ad239fc5c201"
+    },
+    {
+      "path": "art/blender/meshy_fit.py",
+      "sha256": "b98bcb96f6076276687b5a73494278e63e3579ff0a7133287253a97bfa04dcc9"
+    },
+    {
+      "path": "art/generated/meshy/tank_hull/concept.png",
+      "sha256": "98624e8f401d61050f9cf2c957c5b5ac77986fdd1e05f12059095ec9ffaf567f"
+    },
+    {
+      "path": "art/generated/meshy/tank_hull/original.glb",
+      "sha256": "09d0d71823213307bd3b3d433ce9b1ceb814d705e67b83f6f3a68d864e09fbf4"
+    },
+    {
+      "path": "art/generated/meshy/tank_hull/recipe.json",
+      "sha256": "f0375b91917b547d720f573c0d217d6f34d82563a57574a3b585793dd2861273"
+    }
+  ],
+  "reduce": {
+    "triangles": 6000,
+    "tolerance": 3.0,
+    "deviation": 0.5347095326583123
+  },
+  "texture_px": 512,
+  "textures": {
+    "colour": {
+      "quality": 88,
+      "sampling": "4:2:0"
+    },
+    "normal": {
+      "quality": 90,
+      "sampling": "4:4:4"
+    },
+    "orm": {
+      "quality": 85,
+      "sampling": "4:4:4"
+    }
+  },
+  "source_origin": {
+    "kind": "generated",
+    "by": "Meshy image-to-3D (paid plan)",
+    "ai_model": "meshy-7.1",
+    "task": "01a23fc0-d183-7156-adac-fc22e1588d99",
+    "concept": [
+      {
+        "path": "art/generated/meshy/tank_hull/concept.png",
+        "sha256": "98624e8f401d61050f9cf2c957c5b5ac77986fdd1e05f12059095ec9ffaf567f"
+      }
+    ],
+    "texture_prompt": "The heavy armoured body of a six-legged robot tank: overlapping plates, a domed front head with a cluster of glowing cyan round sensor eyes, six round hip sockets on its lower sides. Worn gunmetal and dark bronze-grey steel armour plates with scuffed bright edges, panel lines and rivets, dark recessed mechanical joints and pistons, and small glowing cyan (#38e8ff) light strips and round cyan lamps.",
+    "license": "LicenseRef-Ours-Meshy"
+  },
+  "sha256": "5515b421a2a9522fb404b6ea01826a23b74e55711db585687469d1344cfe3194",
+  "bytes": 1031604,
+  "license": "LicenseRef-Ours-Meshy"
+}

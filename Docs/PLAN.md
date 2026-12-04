@@ -100,8 +100,8 @@ Each one ends with something you can play on a phone at a URL.
 
 | # | Milestone | You can |
 |---|---|---|
-| M0 | **Walking tank** (working) | Open a URL on a phone, see a proxy hexapod, walk it with the joystick. Desktop keys and gamepad work too. |
-| M1 | **Fight** | Kill a swarm with one automatic weapon, take damage, collect salvage, fill the hold, return to base to heal and unload. |
+| M0 | **Walking tank** (done) | Open a URL on a phone, see a proxy hexapod, walk it with the joystick. Desktop keys and gamepad work too. |
+| M1 | **Fight** (working) | Kill a swarm with one automatic weapon, take damage, collect salvage, fill the hold, return to base to heal and unload. |
 | M2 | **Charge and shield** | Squat and charge with the light and sound ramp, release the double-damage blast; shield through a pack on energy. |
 | M3 | **Grow** | Spend salvage on upgrades, unlock a second and third weapon slot, evolve a weapon, beat the first Warden, enter territory 2. |
 | M4 | **Platform** | Play at obliterhex.com, sign in, and continue the same save on another device. Leaderboards. |

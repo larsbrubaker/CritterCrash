@@ -38,6 +38,7 @@ gfg-math = { path = "libs/GFG-Engine/crates/gfg-math" }
 gfg-drive = { path = "libs/GFG-Engine/crates/gfg-drive" }
 gfg-scene = { path = "libs/GFG-Engine/crates/gfg-scene" }
 gfg-anim = { path = "libs/GFG-Engine/crates/gfg-anim" }
+gfg-combat = { path = "libs/GFG-Engine/crates/gfg-combat" }
 agg-gui = { path = "libs/agg-gui/agg-gui", version = "0.7.13", default-features = false }
 agg-gui-wgpu = { path = "libs/agg-gui/agg-gui-wgpu", version = "0.9.1", default-features = false }
 agg-gui-shell = { path = "libs/agg-gui/agg-gui-shell", version = "0.9.0" }

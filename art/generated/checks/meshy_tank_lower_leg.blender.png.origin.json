@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "kind": "derived",
+  "made_by": "xrpg-art meshy check, Blender 5.3.0",
+  "source": "art/blender/check_meshy.py",
+  "source_sha256": "b70ef180e536f9d4d719aa8324df14e702fa2919d703a0e71e53234131e1e12d",
+  "inputs": [
+    {
+      "path": "art/blender/bake_common.py",
+      "sha256": "0e92f0d88d9f1396ea350272f2c6a07086ac2bf187e045b0405ae70c38529a11"
+    },
+    {
+      "path": "art/blender/bake_detail.py",
+      "sha256": "475784abde3862450749106e9b3cd626c1e8fa96b69ae4d419224467c0ced997"
+    },
+    {
+      "path": "art/blender/bake_meshy.py",
+      "sha256": "03dbfeb52933d511a4c7d548153d4a325cc9f083bef778b1f8c8dd219890db6a"
+    },
+    {
+      "path": "art/blender/body_dims.py",
+      "sha256": "13d63d8f735e99ac2d5e2c6bb26970058067093c73ac0abca604ad239fc5c201"
+    },
+    {
+      "path": "art/blender/check_gear.py",
+      "sha256": "e88e8b1b7d334fd53f75aadc698b570b2c96e2656475c2d402c4b2cfe5e2c8e1"
+    },
+    {
+      "path": "art/blender/meshy_fit.py",
+      "sha256": "b98bcb96f6076276687b5a73494278e63e3579ff0a7133287253a97bfa04dcc9"
+    },
+    {
+      "path": "art/generated/meshy/tank_lower_leg/concept.png",
+      "sha256": "610c0bbe1f3d838f647ee97332b2af361b1fc861f8bb48f1896ba85c43d931eb"
+    },
+    {
+      "path": "art/generated/meshy/tank_lower_leg/original.glb",
+      "sha256": "acf415799409610f97a05b9911a535003b4853c4c12c3922c7acabf56af81c57"
+    },
+    {
+      "path": "art/generated/meshy/tank_lower_leg/recipe.json",
+      "sha256": "f1d8dcc72b5a99a897f21113cfdd53080fd1cc99f2a1150e3cdad4bfbf8e59c6"
+    },
+    {
+      "path": "assets/meshes/tank_lower_leg.glb",
+      "sha256": "6e55324a26a0ffbf85d60fa1e53929c953a0902d88f5dbb8ef9403545e12810a"
+    }
+  ],
+  "source_origin": {
+    "kind": "generated",
+    "by": "Meshy image-to-3D (paid plan)",
+    "ai_model": "meshy-7.1",
+    "task": "01a23fc0-d14f-7288-a786-aa64409176b6",
+    "concept": [
+      {
+        "path": "art/generated/meshy/tank_lower_leg/concept.png",
+        "sha256": "610c0bbe1f3d838f647ee97332b2af361b1fc861f8bb48f1896ba85c43d931eb"
+      }
+    ],
+    "texture_prompt": "A curved scythe-like armoured lower leg, a round hinge hub at its top, tapering to a sharp armoured tip, a thin glowing cyan light strip along its side. Worn gunmetal and dark bronze-grey steel armour plates with scuffed bright edges, panel lines and rivets, dark recessed mechanical joints and pistons, and small glowing cyan (#38e8ff) light strips and round cyan lamps.",
+    "license": "LicenseRef-Ours-Meshy"
+  },
+  "sha256": "2d2b6b5362384f10ecc811be45b0c927504cab2760fce6ecff0baec3782c1f4e",
+  "bytes": 1128454,
+  "license": "LicenseRef-Ours-Meshy"
+}

@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "kind": "derived",
+  "made_by": "xrpg-art meshy check, Blender 5.3.0",
+  "source": "art/blender/check_meshy.py",
+  "source_sha256": "b70ef180e536f9d4d719aa8324df14e702fa2919d703a0e71e53234131e1e12d",
+  "inputs": [
+    {
+      "path": "art/blender/bake_common.py",
+      "sha256": "0e92f0d88d9f1396ea350272f2c6a07086ac2bf187e045b0405ae70c38529a11"
+    },
+    {
+      "path": "art/blender/bake_detail.py",
+      "sha256": "475784abde3862450749106e9b3cd626c1e8fa96b69ae4d419224467c0ced997"
+    },
+    {
+      "path": "art/blender/bake_meshy.py",
+      "sha256": "03dbfeb52933d511a4c7d548153d4a325cc9f083bef778b1f8c8dd219890db6a"
+    },
+    {
+      "path": "art/blender/body_dims.py",
+      "sha256": "13d63d8f735e99ac2d5e2c6bb26970058067093c73ac0abca604ad239fc5c201"
+    },
+    {
+      "path": "art/blender/check_gear.py",
+      "sha256": "e88e8b1b7d334fd53f75aadc698b570b2c96e2656475c2d402c4b2cfe5e2c8e1"
+    },
+    {
+      "path": "art/blender/meshy_fit.py",
+      "sha256": "b98bcb96f6076276687b5a73494278e63e3579ff0a7133287253a97bfa04dcc9"
+    },
+    {
+      "path": "art/generated/meshy/tank_gun/concept.png",
+      "sha256": "0345bac94dffdcfdb713711628523e0e855cd73899407787dbffe5fd3a16ed40"
+    },
+    {
+      "path": "art/generated/meshy/tank_gun/original.glb",
+      "sha256": "60abfb000a920156429fa9c7d2988823e302ca5fd3eab67b3eb41c98e1e90b83"
+    },
+    {
+      "path": "art/generated/meshy/tank_gun/recipe.json",
+      "sha256": "fe890b7401c0b4d00d07940a49c4c00b1213897f639f337379695d39be877487"
+    },
+    {
+      "path": "assets/meshes/tank_gun.glb",
+      "sha256": "c7d6b5bafa3b4d7728d1906de74354305edfc2343a119dad3cbd3a4d6f93914d"
+    }
+  ],
+  "source_origin": {
+    "kind": "generated",
+    "by": "Meshy image-to-3D (paid plan)",
+    "ai_model": "meshy-7.1",
+    "task": "01a23fc0-ceb0-760e-b248-f192d96074bf",
+    "concept": [
+      {
+        "path": "art/generated/meshy/tank_gun/concept.png",
+        "sha256": "0345bac94dffdcfdb713711628523e0e855cd73899407787dbffe5fd3a16ed40"
+      }
+    ],
+    "texture_prompt": "A stubby armoured energy emitter on a boxy mount, its round lens ringed with glowing cyan coils, cables along its sides. Worn gunmetal and dark bronze-grey steel armour plates with scuffed bright edges, panel lines and rivets, dark recessed mechanical joints and pistons, and small glowing cyan (#38e8ff) light strips and round cyan lamps.",
+    "license": "LicenseRef-Ours-Meshy"
+  },
+  "sha256": "cc298815eb6a7ba12dace20b9eb5e4cea6d5e66e29b6e26edc2c27de0ae81357",
+  "bytes": 1251146,
+  "license": "LicenseRef-Ours-Meshy"
+}

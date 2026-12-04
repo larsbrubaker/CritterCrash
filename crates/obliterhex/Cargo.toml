@@ -14,6 +14,7 @@ gfg-math = { workspace = true }
 gfg-drive = { workspace = true }
 gfg-scene = { workspace = true }
 gfg-anim = { workspace = true }
+gfg-combat = { workspace = true }
 agg-gui = { workspace = true }
 glam = { workspace = true }
 serde = { workspace = true }

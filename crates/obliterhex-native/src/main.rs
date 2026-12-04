@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use agg_gui::App;
 use agg_gui_shell::{Frame, RedrawPolicy, ShellConfig, ShellHost};
 use gfg_drive::Direction;
-use obliterhex::{Content, Game, SharedGame};
+use obliterhex::{Content, Game, SharedGame, Visuals};
 use web_time::Instant;
 
 struct GameHost {
@@ -111,10 +111,17 @@ fn main() -> ExitCode {
     if let Some(path) = &options.screenshot {
         config = config.with_screenshot(path.clone(), options.frames);
     }
+    let visuals = match Visuals::new(&content) {
+        Ok(v) => v,
+        Err(why) => {
+            eprintln!("A model could not be read: {why}");
+            return ExitCode::FAILURE;
+        }
+    };
     let hold = options.hold;
     let result = agg_gui_shell::run(config, move |_init| {
         let game = obliterhex::share(Game::new(content));
-        let app = obliterhex::build_app(game.clone());
+        let app = obliterhex::build_app(game.clone(), visuals);
         Ok((
             app,
             GameHost {

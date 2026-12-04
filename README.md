@@ -5,9 +5,13 @@ six-legged hexapod tank: walk it with a joystick, let its weapons fire on their 
 home, upgrade, and push into new territory. It is the first game on **greatfriendsgames.com**, built on
 the shared Great Friends Games engine (GFG-Engine) in Rust, being split out of [XRPG](../XRPG).
 
-Status: **M0, the walking tank, works**: a proxy hexapod on its base, walked with a floating touch
-stick, WASD or the arrows, or a gamepad. Its body rises, sinks, pitches and rolls over its six
-legs (GFG-Engine's `gfg_anim::legs`).
+Status: **M1, the fight, works.** The tank walks on six legs (a floating touch stick, WASD or
+the arrows, or a gamepad), and its body rises, sinks, pitches and rolls over them
+(GFG-Engine's `gfg_anim::legs`). The legs keep clear of each other: when the tank turns hard, it
+takes more and shorter steps. Its chin gun fires on its own at the red crawler swarm. A kill drops
+salvage, and the tank carries it home to the base to bank. The base heals the tank, and a wrecked
+tank is rebuilt there with its hold lost (GFG-Engine's `gfg_combat`). The tank and the crawler are
+Meshy models made from concept images, baked to `assets/meshes/` (see `art/`).
 
 ## Build and play
 

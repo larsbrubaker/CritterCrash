@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "concept": [
+    "art/generated/meshy/tank_lower_leg/concept.png"
+  ],
+  "texture_prompt": "A curved scythe-like armoured lower leg, a round hinge hub at its top, tapering to a sharp armoured tip, a thin glowing cyan light strip along its side. Worn gunmetal and dark bronze-grey steel armour plates with scuffed bright edges, panel lines and rivets, dark recessed mechanical joints and pistons, and small glowing cyan (#38e8ff) light strips and round cyan lamps.",
+  "ai_model": "meshy-7.1",
+  "longest_side_m": 3.1,
+  "triangles": 2000,
+  "texture_px": 512,
+  "generation": {
+    "kind": "image-to-3d",
+    "task": "01a23fc0-d14f-7288-a786-aa64409176b6",
+    "concept_sha256": [
+      "610c0bbe1f3d838f647ee97332b2af361b1fc861f8bb48f1896ba85c43d931eb"
+    ],
+    "texture_prompt_sha256": "3747e8264001312be610dae4a32ab48d4d7c7dbf50d7b275e4e77ae0d2593885",
+    "finished_at": "2026-12-04T06:33:06Z",
+    "original": {
+      "sha256": "acf415799409610f97a05b9911a535003b4853c4c12c3922c7acabf56af81c57",
+      "bytes": 53697432
+    }
+  }
+}

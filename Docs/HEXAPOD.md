@@ -5,8 +5,8 @@ never as constants in code.
 
 ## 1. Look
 
-- **Body**: a low, wide armoured shell, wider than it is long, slung between the legs. A
-  rounded sensor dome at the front acts as the "face", with a cluster of glowing optics.
+- **Body**: a low, bulbous armoured shell, a little longer than it is wide, slung between the
+  legs. A rounded sensor dome at the front acts as the "face", with a cluster of glowing optics.
 - **Legs**: six legs, three per side, each with a high knee and a long lower spike, so the
   body hangs below the knees like a spider's. The feet are narrow points that dig in.
 - **Chin gun**: a heavy cannon under the front of the body. It is the first weapon and the

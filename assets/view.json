@@ -32,5 +32,5 @@
     "rubble_colors": ["#3b382f", "#47443a", "#34383d"],
     "seed": 17
   },
-  "base": { "radius": 7.0, "pad": "#1d242a", "ring": "#38e8ff", "posts": 6 }
+  "base": { "pad": "#1d242a", "ring": "#38e8ff", "posts": 6 }
 }

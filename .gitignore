@@ -4,3 +4,7 @@
 .env
 .DS_Store
 /web/.wrangler
+# Meshy's full-detail originals stay on the machine that made them; recipes record their sha256.
+/art/generated/meshy/*/original.glb
+/art/generated/meshy/*/retextured.glb
+.*.writing

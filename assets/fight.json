@@ -1,0 +1,27 @@
+{
+  "seed": 20261203,
+  "revive_after": 2.5,
+  "arena": {
+    "fighter": { "radius": 1.6, "health": 100.0, "hold": 50.0 },
+    "weapons": [
+      { "range": 13.0, "cooldown": 0.2, "damage": 10.0, "shot_speed": 40.0, "shot_radius": 0.15, "muzzle": 3.3 }
+    ],
+    "foes": [
+      { "speed": 3.4, "radius": 0.65, "health": 20.0, "bite": 4.0, "bite_every": 0.8, "salvage": 1.0, "weight": 1.0 }
+    ],
+    "spawn": { "first_after": 3.0, "every": 4.0, "batch": 4.0, "batch_per_minute": 6.0, "max_alive": 60, "near": 22.0, "far": 28.0 },
+    "pickup": { "magnet": 4.5, "pull_speed": 14.0, "collect": 1.6 },
+    "haven": { "centre": [0.0, 0.0], "radius": 7.0, "heal_per_second": 25.0, "unload_per_second": 15.0 },
+    "separation": 6.0
+  },
+  "foe_looks": [
+    {
+      "model": { "mesh": "meshes/crawler.glb", "at": [0.0, 0.0, 0.33], "turn": [0.0, 0.0, -90.0], "scale": 1.0 },
+      "bob": 0.06,
+      "hit": "#ffffff"
+    }
+  ],
+  "shot": { "color": "#38e8ff", "length": 1.4, "width": 0.16 },
+  "salvage": { "color": "#ffb347", "size": 0.38 },
+  "burst": { "color": "#ff4f7a", "pieces": 9, "speed": 7.0, "life": 0.45, "size": 0.26, "muzzle": "#9ff4ff" }
+}

@@ -9,7 +9,7 @@ mod browser {
     use agg_gui_web_shell::{
         start, Frame, RedrawPolicy, WebShellConfig, WebShellError, WebShellHost,
     };
-    use obliterhex::{Content, Game, SharedGame};
+    use obliterhex::{Content, Game, SharedGame, Visuals};
     use wasm_bindgen::prelude::*;
     use web_time::Instant;
 
@@ -37,6 +37,7 @@ mod browser {
     #[wasm_bindgen(start)]
     pub fn main() -> Result<(), JsValue> {
         let content = Content::embedded().map_err(|e| JsValue::from_str(&e))?;
+        let visuals = Visuals::new(&content).map_err(|e| JsValue::from_str(&e))?;
         let config = WebShellConfig::new(CANVAS_ID)
             .with_app_name("ObliterHex".to_string())
             // A game draws every frame: the world moves whether or not anyone touches the page.
@@ -44,7 +45,7 @@ mod browser {
             .with_device_label("obliterhex");
         start(config, move |_init| {
             let game = obliterhex::share(Game::new(content));
-            let app = obliterhex::build_app(game.clone());
+            let app = obliterhex::build_app(game.clone(), visuals);
             Ok::<_, WebShellError>((app, GameHost { game, last: None }))
         })
         // The shell has already put the failure on the page and in the console.

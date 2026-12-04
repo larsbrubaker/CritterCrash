@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "model": "gpt-image-2",
+  "endpoint": "https://api.openai.com/v1",
+  "size": "1024x1024",
+  "quality": "medium",
+  "blender": "5.3",
+  "collision": {
+    "weld": 0.0001,
+    "door_seal": 0.05
+  },
+  "reduce": {
+    "tolerance": 3.0
+  },
+  "meshy": {
+    "endpoint": "https://api.meshy.ai/openapi/v2",
+    "image_endpoint": "https://api.meshy.ai/openapi/v1",
+    "poll_seconds": 5.0,
+    "wait_seconds": 1800.0,
+    "ai_model": "meshy-7.1",
+    "texture_px": 512,
+    "textures": {
+      "colour": { "quality": 88, "sampling": "4:2:0" },
+      "normal": { "quality": 90, "sampling": "4:4:4" },
+      "orm": { "quality": 85, "sampling": "4:4:4" }
+    },
+    "budget_bytes": 1048576
+  },
+  "scan": {
+    "colour": { "saturation": 0.85, "gain": [1.0, 1.0, 1.0] },
+    "textures": {
+      "colour": { "quality": 90, "sampling": "4:2:0" },
+      "normal": { "quality": 92, "sampling": "4:4:4" },
+      "orm": { "quality": 88, "sampling": "4:4:4" }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 //! `GameView`: the one widget the game is, filling the window. Its paint builds the frame's
-//! scene (`look::scene`), queues the 3D renderer for it, and draws the touch stick over it while
-//! a thumb holds it. Its events are the keys and the mouse: WASD and the arrows walk; a held
+//! scene (`look::scene`), queues the 3D renderer for it, and draws over it the HUD (`hud`: the
+//! hull and hold bars, the salvage banked, the way home) and the touch stick while a thumb
+//! holds it. Its events are the keys and the mouse: WASD and the arrows walk; a held
 //! left button acts as a thumb on the stick, so a desktop can try it (only until the page has
 //! seen a real touch, since a touch also arrives as an emulated mouse). Touches themselves and
 //! the gamepad are read once a frame from agg-gui's published state (`frame_input`).
@@ -10,18 +11,20 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use agg_gui::draw_ctx::DrawCtx;
 use agg_gui::event::{Event, EventResult, Key, MouseButton};
 use agg_gui::geometry::Rect;
+use agg_gui::text::Font;
 use agg_gui::widget::Widget;
 use agg_gui::{Color, Size};
 use gfg_drive::Direction;
 use gfg_scene::{paint_scene, SceneRenderer};
 
 use crate::game::FrameInput;
-use crate::look;
-use crate::SharedGame;
+use crate::look::{self, Models};
+use crate::{hud, SharedGame};
 
 /// The touches and pad agg-gui has published this frame.
 pub fn frame_input() -> FrameInput {
@@ -66,16 +69,39 @@ pub struct GameView {
     children: Vec<Box<dyn Widget>>,
     game: SharedGame,
     renderer: Rc<RefCell<SceneRenderer>>,
+    models: Models,
+    font: Arc<Font>,
     held: Vec<(WalkKey, Direction)>,
 }
 
+/// The 3D renderer with the content's models already handed to it.
+pub struct Visuals {
+    renderer: Rc<RefCell<SceneRenderer>>,
+    models: Models,
+}
+
+impl Visuals {
+    /// Reads the content's models into a new renderer; refuses, naming the file, one that does
+    /// not read. No GPU is needed yet: the renderer uploads them on its first frame.
+    pub fn new(content: &crate::Content) -> Result<Visuals, String> {
+        let mut renderer = SceneRenderer::new();
+        let models = Models::register(content, &mut renderer)?;
+        Ok(Visuals {
+            renderer: Rc::new(RefCell::new(renderer)),
+            models,
+        })
+    }
+}
+
 impl GameView {
-    pub fn new(game: SharedGame) -> GameView {
+    pub fn new(game: SharedGame, visuals: Visuals) -> GameView {
         GameView {
             bounds: Rect::default(),
             children: Vec::new(),
             game,
-            renderer: Rc::new(RefCell::new(SceneRenderer::new())),
+            renderer: visuals.renderer,
+            models: visuals.models,
+            font: Arc::new(agg_gui::fonts::standard_ui_font()),
             held: Vec::new(),
         }
     }
@@ -86,7 +112,7 @@ impl GameView {
     }
 }
 
-fn rgba(c: glam::Vec3, a: f32) -> Color {
+pub(crate) fn rgba(c: glam::Vec3, a: f32) -> Color {
     // Linear light back to the sRGB the 2D painter takes.
     let e = |v: f32| v.max(0.0).powf(1.0 / 2.2);
     Color::rgba(e(c.x), e(c.y), e(c.z), a)
@@ -124,7 +150,7 @@ impl Widget for GameView {
     fn paint(&mut self, ctx: &mut dyn DrawCtx) {
         let (w, h) = (self.bounds.width, self.bounds.height);
         let game = self.game.borrow();
-        let scene = look::scene(&game, (w / h.max(1.0)) as f32);
+        let scene = look::scene(&game, &self.models, (w / h.max(1.0)) as f32);
         let background = scene.background;
         self.renderer.borrow_mut().set_scene(scene);
         if !paint_scene(ctx, &self.renderer, w, h) {
@@ -133,6 +159,7 @@ impl Widget for GameView {
             ctx.rect(0.0, 0.0, w, h);
             ctx.fill();
         }
+        hud::paint(ctx, &self.font, &game, w, h);
         if let Some(p) = game.stick_pose() {
             let look = &game.content().view.stick_look;
             ctx.set_fill_color(rgba(look.ring.0, 0.10));
