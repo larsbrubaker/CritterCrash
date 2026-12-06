@@ -10,8 +10,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: true
           lfs: true
+      # GFG-Engine is private, and this repo's token can't read another repo, so it comes over SSH
+      # with GFG-Engine's read-only deploy key (secret GFG_ENGINE_DEPLOY_KEY). The libraries are
+      # public and come over HTTPS as before. The host key is GitHub's published one (api.github.com/meta).
+      - name: Submodules (GFG-Engine through its deploy key)
+        env:
+          GFG_ENGINE_DEPLOY_KEY: ${{ secrets.GFG_ENGINE_DEPLOY_KEY }}
+        run: |
+          eval "$(ssh-agent -s)"
+          ssh-add - <<< "$GFG_ENGINE_DEPLOY_KEY"
+          mkdir -p ~/.ssh
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
+          git -c url."git@github.com:larsbrubaker/GFG-Engine".insteadOf=https://github.com/larsbrubaker/GFG-Engine \
+            submodule update --init
       - name: Rust toolchain (rust-toolchain.toml pins it)
         run: rustup show
       - uses: Swatinem/rust-cache@v2
