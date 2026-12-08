@@ -2,6 +2,7 @@
 /libs
 /web/pkg
 /web/lab/pkg
+/web/version.txt
 .env
 .DS_Store
 /web/.wrangler

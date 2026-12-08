@@ -2,7 +2,8 @@
 # folder (Workers static assets), plus one small Worker, the pad relay (worker/relay.mjs), which
 # joins the lab in a browser to the phone that steers it. Only /pad/ws/* reaches the Worker
 # before the static files; every other address is served from the files as before.
-# `web/deploy.sh` builds web/pkg and web/lab/pkg and deploys.
+# `web/deploy.sh` builds web/pkg and web/lab/pkg, deploys and checks the live site; CI runs it
+# on every push to main (.github/workflows/ci.yml).
 # The platform plan (GreatFriendsGames/Docs/PLATFORM.md, "Releasing a game") later moves game
 # builds to R2 with staging and production pointers; until then a deploy is this folder.
 name = "obliterhex"

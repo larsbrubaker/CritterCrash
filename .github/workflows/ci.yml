@@ -1,9 +1,19 @@
-# CI for ObliterHex: scripts/gates.sh on every push and pull request, against the pinned submodules.
+# CI for ObliterHex, against the pinned submodules:
+#   gates   scripts/gates.sh on every push to main and every pull request.
+#   deploy  on a push to main, once the gates pass: web/deploy.sh builds the browser game and the
+#           spider lab, deploys them to https://obliterhex.com and checks the live site answers
+#           with this commit (https://obliterhex.com/version.txt). Pushes deploy one at a time, in
+#           order; when several wait, only the newest goes out.
+# The deploy needs two repository secrets, CLOUDFLARE_API_TOKEN (a token that may edit Workers
+# on the account and the obliterhex.com zone) and CLOUDFLARE_ACCOUNT_ID; the README says how to
+# set them. A pull request never deploys.
 name: ci
 on:
   push:
     branches: [main]
   pull_request:
+permissions:
+  contents: read
 jobs:
   gates:
     runs-on: ubuntu-latest
@@ -11,23 +21,42 @@ jobs:
       - uses: actions/checkout@v4
         with:
           lfs: true
-      # GFG-Engine is private, and this repo's token can't read another repo, so it comes over SSH
-      # with GFG-Engine's read-only deploy key (secret GFG_ENGINE_DEPLOY_KEY). The libraries are
-      # public and come over HTTPS as before. The host key is GitHub's published one (api.github.com/meta).
-      - name: Submodules (GFG-Engine through its deploy key)
-        env:
-          GFG_ENGINE_DEPLOY_KEY: ${{ secrets.GFG_ENGINE_DEPLOY_KEY }}
-        run: |
-          eval "$(ssh-agent -s)"
-          ssh-add - <<< "$GFG_ENGINE_DEPLOY_KEY"
-          mkdir -p ~/.ssh
-          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
-          git -c url."git@github.com:larsbrubaker/GFG-Engine".insteadOf=https://github.com/larsbrubaker/GFG-Engine \
-            submodule update --init
-      - name: Rust toolchain (rust-toolchain.toml pins it)
-        run: rustup show
+      - uses: ./.github/actions/workspace
+        with:
+          engine-deploy-key: ${{ secrets.GFG_ENGINE_DEPLOY_KEY }}
       - uses: Swatinem/rust-cache@v2
-      - name: Link libs/ to the pinned submodules
-        run: OBLITERHEX_LIBS=pinned scripts/setup.sh
       - name: Gates
         run: scripts/gates.sh
+
+  deploy:
+    name: Deploy to obliterhex.com
+    needs: gates
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: obliterhex-deploy
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: The Cloudflare secrets are set
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Set the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (README, 'Deploying'), then re-run this job."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: ./.github/actions/workspace
+        with:
+          engine-deploy-key: ${{ secrets.GFG_ENGINE_DEPLOY_KEY }}
+      # Its own cache: this job builds the release wasm, the gates job the debug workspace.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: deploy
+      - name: wasm-pack (web/build.sh needs it)
+        run: command -v wasm-pack || cargo install wasm-pack --version 0.15.0 --locked
+      - name: Build, deploy and check the live site
+        run: web/deploy.sh

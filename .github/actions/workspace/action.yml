@@ -1,0 +1,32 @@
+# What every CI job does after its checkout, before it can build: the pinned submodules, the
+# pinned Rust toolchain, and libs/ linked to those submodules. Kept here so the gates job and the
+# deploy job (.github/workflows/ci.yml) share one copy.
+name: workspace
+description: The pinned submodules (GFG-Engine through its deploy key), the Rust toolchain and libs/
+inputs:
+  engine-deploy-key:
+    description: GFG-Engine's read-only deploy key (the secret GFG_ENGINE_DEPLOY_KEY)
+    required: true
+runs:
+  using: composite
+  steps:
+    # GFG-Engine is private, and this repo's token can't read another repo, so it comes over SSH
+    # with GFG-Engine's read-only deploy key. The libraries are public and come over HTTPS. The
+    # host key is GitHub's published one (api.github.com/meta).
+    - name: Submodules (GFG-Engine through its deploy key)
+      shell: bash
+      env:
+        GFG_ENGINE_DEPLOY_KEY: ${{ inputs.engine-deploy-key }}
+      run: |
+        eval "$(ssh-agent -s)"
+        ssh-add - <<< "$GFG_ENGINE_DEPLOY_KEY"
+        mkdir -p ~/.ssh
+        echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
+        git -c url."git@github.com:larsbrubaker/GFG-Engine".insteadOf=https://github.com/larsbrubaker/GFG-Engine \
+          submodule update --init
+    - name: Rust toolchain (rust-toolchain.toml pins it)
+      shell: bash
+      run: rustup show
+    - name: Link libs/ to the pinned submodules
+      shell: bash
+      run: OBLITERHEX_LIBS=pinned scripts/setup.sh

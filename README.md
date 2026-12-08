@@ -19,7 +19,7 @@ Meshy models made from concept images, baked to `assets/meshes/` (see `art/`).
 git submodule update --init && scripts/setup.sh   # once: links libs/ to the engine and libraries
 web/build.sh && python3 -m http.server -d web 8080   # then open http://localhost:8080
 cargo run -p obliterhex-native                        # or a desktop window
-web/deploy.sh                                         # build and deploy to https://obliterhex.com
+web/deploy.sh                                         # build, deploy to https://obliterhex.com and check it
 scripts/gates.sh                                      # fmt, clippy, tests, wasm: must pass to land
 ```
 
@@ -28,6 +28,25 @@ scripts/gates.sh                                      # fmt, clippy, tests, wasm
 | `crates/obliterhex` | The game: content (`assets/`), simulation, scene, the view widget |
 | `crates/obliterhex-web` | The browser shell |
 | `crates/obliterhex-native` | The desktop shell, with `--screenshot` for checking frames |
+
+## Deploying
+
+Every push to `main` deploys itself: once the gates pass, CI (`.github/workflows/ci.yml`) runs
+`web/deploy.sh`, which builds the game and the spider lab, deploys them to
+https://obliterhex.com and checks the live site answers with that commit.
+https://obliterhex.com/version.txt says which commit is live. The front page is the game; the
+spider lab (`Docs/PROTO_PHYSICS.md`) is at https://obliterhex.com/lab/.
+
+CI signs in to Cloudflare with two repository secrets, set once:
+
+```bash
+gh secret set CLOUDFLARE_API_TOKEN    # a token from Cloudflare's "Edit Cloudflare Workers" template,
+                                      # for this account and the obliterhex.com zone
+gh secret set CLOUDFLARE_ACCOUNT_ID   # the account's id, from the Cloudflare dashboard
+```
+
+Each command asks for the value, so it is never written in a file or a shell history.
+`web/deploy.sh` by hand does the same deploy from this machine (`npx wrangler login` once).
 
 ## Docs
 
