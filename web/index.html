@@ -2,7 +2,9 @@
 <!-- ObliterHex in the browser: one canvas filling the screen, which crates/obliterhex-web (built
      into ./pkg by web/build.sh) draws the game into. Input and resizing are the Rust side's; the
      page only loads the wasm, and keeps the browser's own touch gestures (scrolling, zooming,
-     the long-press menu) off the canvas so a thumb on the stick only steers the tank. -->
+     the long-press menu) off the canvas so a thumb on the stick only steers the tank. The one
+     thing the page adds is a small link under the HUD's top-left corner to the spider lab
+     (./lab/, Docs/PROTO_PHYSICS.md), the physics prototype of the next tank. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -17,6 +19,13 @@
     display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none;
     touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
+  #lab {
+    position: fixed; left: 14px; top: 82px; padding: 8px 12px; border-radius: 999px;
+    border: 1px solid rgba(56, 232, 255, 0.55); background: rgba(1, 2, 2, 0.55);
+    color: #38e8ff; font: 600 11px system-ui, sans-serif; letter-spacing: 0.08em;
+    text-decoration: none; -webkit-tap-highlight-color: transparent;
+  }
+  #lab:hover, #lab:focus-visible { background: rgba(56, 232, 255, 0.18); outline: none; }
   #status {
     position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none;
     color: #38e8ff; font: 600 16px system-ui, sans-serif; letter-spacing: 0.08em;
@@ -25,6 +34,7 @@
 </head>
 <body>
 <canvas id="game" tabindex="0"></canvas>
+<a id="lab" href="./lab/">SPIDER LAB &rsaquo;</a>
 <div id="status">OBLITERHEX</div>
 <script type="module">
   import init from './pkg/obliterhex_web.js';
