@@ -1,51 +1,263 @@
 <!DOCTYPE html>
-<!-- ObliterHex in the browser: one canvas filling the screen, which crates/obliterhex-web (built
-     into ./pkg by web/build.sh) draws the game into. Input and resizing are the Rust side's; the
-     page only loads the wasm, and keeps the browser's own touch gestures (scrolling, zooming,
-     the long-press menu) off the canvas so a thumb on the stick only steers the tank. The one
-     thing the page adds is a small link under the HUD's top-left corner to the spider lab
-     (./lab/, Docs/PROTO_PHYSICS.md), the physics prototype of the next tank. -->
+<!-- The front page of obliterhex.com: what ObliterHex is, a Play button into the game (./play/),
+     and a way into the spider lab (./lab/, Docs/PROTO_PHYSICS.md). It is one static file with
+     its own styles, in the Great Friends "Night Arcade" look (site/assets/css/site.css in the
+     GreatFriendsGames repo holds the tokens): cyan is you, coral is your friend. It says only
+     what the build does today; what is planned is listed as planned (Docs/PLAN.md, milestones).
+     The footer shows which commit is live, read from ./version.txt (web/deploy.sh writes it). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#101519">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<title>ObliterHex</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ObliterHex: pilot a six-legged tank</title>
+<meta name="description" content="Walk a six-legged tank out of base, let its gun do the shooting, and come home heavy with salvage. Free in your browser, on a phone or a desktop.">
+<meta name="theme-color" content="#070A14">
+<meta name="color-scheme" content="dark">
+<meta property="og:title" content="ObliterHex">
+<meta property="og:description" content="Walk a six-legged tank out of base, let its gun do the shooting, and come home heavy with salvage.">
+<meta property="og:image" content="https://obliterhex.com/img/obliterhex-hero-wide.jpg">
+<link rel="icon" href="./img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
 <style>
-  html, body { margin: 0; height: 100%; background: #101519; overflow: hidden; overscroll-behavior: none; }
-  #game {
-    display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none;
-    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  :root {
+    --void: #070A14; --hull: #111729; --plate: #1B2140; --line: #1C2440; --line-strong: #2A3352;
+    --text: #E8ECF8; --text-body: #C3CAE0; --text-muted: #8F9AC0;
+    --cyan: #3EE6FF; --on-cyan: #04121A; --cyan-line: #1E6E7C;
+    --coral: #FF5A5F; --coral-text: #FF8A8E; --amber: #FFB547;
+    --font-display: "Chakra Petch", system-ui, sans-serif;
+    --font-body: Inter, system-ui, sans-serif;
   }
-  #lab {
-    position: fixed; left: 14px; top: 82px; padding: 8px 12px; border-radius: 999px;
-    border: 1px solid rgba(56, 232, 255, 0.55); background: rgba(1, 2, 2, 0.55);
-    color: #38e8ff; font: 600 11px system-ui, sans-serif; letter-spacing: 0.08em;
-    text-decoration: none; -webkit-tap-highlight-color: transparent;
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--void); color: var(--text);
+    font: 16px/1.45 var(--font-body); min-height: 100vh; display: flex; flex-direction: column;
   }
-  #lab:hover, #lab:focus-visible { background: rgba(56, 232, 255, 0.18); outline: none; }
-  #status {
-    position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none;
-    color: #38e8ff; font: 600 16px system-ui, sans-serif; letter-spacing: 0.08em;
+  main { flex: 1; }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { color: #9AF3FF; }
+  :focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; border-radius: 6px; }
+  .wrap { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 18px; }
+
+  /* ---- Hero: the key art, the name, Play ---- */
+  .hero {
+    min-height: 840px; display: flex; flex-direction: column;
+    background-color: var(--void); background-repeat: no-repeat;
+    /* Phones: the tall art, pulled up past its empty sky so the tank sits above the name, not
+       behind it, and faded into the page before the art ends. */
+    background-image:
+      linear-gradient(180deg, rgba(7, 10, 20, .85) 0%, rgba(7, 10, 20, 0) 12%, rgba(7, 10, 20, 0) 34%, var(--void) 56%),
+      url(./img/obliterhex-hero-tall.jpg);
+    background-size: 100% 100%, 125% auto;
+    background-position: center, center -48vw;
+  }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 16px; padding-bottom: 16px; }
+  .mark { font: 700 15px/1 var(--font-display); letter-spacing: .16em; text-transform: uppercase; color: var(--text); }
+  .mark span, h1 span { color: var(--cyan); }
+  /* The name on two lines, so "Hex" never breaks in the middle on a narrow screen. */
+  h1 span { display: block; }
+  .family { font-size: 13px; font-weight: 600; color: var(--text-body); }
+  .family:hover { color: var(--text); }
+  .hero-body { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 28px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge {
+    font: 600 12px/1.2 var(--font-display); letter-spacing: .14em; text-transform: uppercase;
+    padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line-strong);
+    color: var(--text-body); background: rgba(7, 10, 20, .7);
+  }
+  .badge--you { color: var(--cyan); border-color: var(--cyan-line); }
+  .badge--early { color: var(--amber); border-color: #6B4E22; }
+  h1 {
+    font: 700 58px/.92 var(--font-display); text-transform: uppercase; margin: 12px 0 10px;
+  }
+  .lede { color: var(--text-body); font-size: 17px; margin: 0; max-width: 34em; }
+  .actions { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    min-height: 56px; padding: 0 22px; border-radius: 14px; border: 1.5px solid transparent;
+    font: 600 16px/1 var(--font-body); color: var(--text); text-align: center;
+  }
+  .btn:hover { color: var(--text); filter: brightness(1.08); }
+  .btn--play {
+    min-height: 62px; background: var(--cyan); color: var(--on-cyan);
+    box-shadow: 0 0 32px rgba(62, 230, 255, .45);
+    font: 700 22px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase;
+  }
+  .btn--play:hover { color: var(--on-cyan); }
+  .btn--ghost { border-color: var(--line-strong); background: rgba(7, 10, 20, .6); }
+  .fineprint { margin: 14px 0 0; font-size: 13px; color: var(--text-muted); }
+
+  /* ---- Sections ---- */
+  section { margin-top: 40px; }
+  h2 {
+    font: 600 14px/1.2 var(--font-display); letter-spacing: .14em; text-transform: uppercase;
+    color: var(--text-muted); margin: 0 0 14px;
+  }
+  .steps { display: grid; gap: 14px; }
+  .step { display: flex; gap: 14px; }
+  .num {
+    flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--plate);
+    font: 700 15px/1 var(--font-display); display: flex; align-items: center; justify-content: center;
+    color: var(--cyan);
+  }
+  .num--amber { color: var(--amber); }
+  .step b, .card b { font: 700 17px/1.2 var(--font-display); letter-spacing: .03em; text-transform: uppercase; }
+  .step p { margin: 4px 0 0; font-size: 15px; color: var(--text-body); }
+
+  .two { display: grid; gap: 14px; }
+  .card { background: var(--hull); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .card ul { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 9px; }
+  .card li { position: relative; padding-left: 20px; font-size: 15px; color: var(--text-body); }
+  .card li::before {
+    content: ""; position: absolute; left: 2px; top: .5em; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--cyan);
+  }
+  .card--next li::before { background: none; border: 1.5px solid var(--text-muted); }
+  .card--next li.friend { color: var(--coral-text); }
+  .card--next li.friend::before { border-color: var(--coral); }
+  .tag { font: 600 12px/1 var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted); margin-left: 8px; }
+
+  .lab { display: grid; gap: 16px; align-items: center; }
+  .lab p { margin: 8px 0 0; font-size: 15px; color: var(--text-body); max-width: 46em; }
+  .lab .btn { min-height: 52px; }
+  .platforms { display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px; color: var(--text-body); }
+  .platforms span { border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 12px; }
+
+  footer { border-top: 1px solid #141B33; margin-top: 48px; }
+  footer .wrap {
+    display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between;
+    padding-top: 18px; padding-bottom: 22px; font-size: 13px; color: var(--text-muted);
+  }
+  #build { font-variant-numeric: tabular-nums; }
+
+  @media (min-width: 900px) {
+    .wrap { padding: 0 32px; }
+    .hero {
+      min-height: 660px;
+      background-image:
+        linear-gradient(90deg, var(--void) 0%, rgba(7, 10, 20, .8) 32%, rgba(7, 10, 20, 0) 62%),
+        linear-gradient(0deg, var(--void) 0%, rgba(7, 10, 20, 0) 35%),
+        linear-gradient(180deg, rgba(7, 10, 20, .8) 0%, rgba(7, 10, 20, 0) 18%),
+        url(./img/obliterhex-hero-wide.jpg);
+      background-size: cover; background-position: right 30%;
+    }
+    .hero-body { justify-content: center; padding-bottom: 40px; }
+    .intro { max-width: 560px; }
+    h1 { font-size: 104px; line-height: .88; margin: 16px 0 14px; }
+    .lede { font-size: 19px; line-height: 1.5; }
+    .actions { flex-direction: row; flex-wrap: wrap; margin-top: 28px; }
+    .actions .btn { padding: 0 30px; }
+    .btn--play { min-height: 64px; }
+    .btn--ghost { min-height: 64px; }
+    section { margin-top: 56px; }
+    .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .step { flex-direction: column; background: var(--hull); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+    .two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .lab { grid-template-columns: 1fr auto; gap: 28px; padding: 26px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .btn { transition: filter .15s ease; }
   }
 </style>
 </head>
 <body>
-<canvas id="game" tabindex="0"></canvas>
-<a id="lab" href="./lab/">SPIDER LAB &rsaquo;</a>
-<div id="status">OBLITERHEX</div>
-<script type="module">
-  import init from './pkg/obliterhex_web.js';
-  const status = document.getElementById('status');
-  try {
-    await init();
-    status.remove();
-    document.getElementById('game').focus();
-  } catch (error) {
-    status.textContent = 'The game could not start: ' + error;
-  }
+<div class="hero">
+  <header class="top wrap">
+    <span class="mark">Obliter<span>Hex</span></span>
+    <a class="family" href="https://greatfriendsgames.com/obliterhex">A Great Friends game</a>
+  </header>
+  <div class="wrap hero-body">
+   <div class="intro">
+    <div class="badges">
+      <span class="badge badge--you">Free · in browser</span>
+      <span class="badge badge--early">Early build</span>
+    </div>
+    <h1>Obliter<span>Hex</span></h1>
+    <p class="lede">Walk a six-legged tank out of base, let its gun do the shooting, and come home heavy with salvage.</p>
+    <div class="actions">
+      <a class="btn btn--play" href="./play/">
+        <svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 1.5v17l14-8.5z" fill="#04121A"/></svg>
+        Play now
+      </a>
+      <a class="btn btn--ghost" href="./lab/">Try the spider lab</a>
+    </div>
+    <p class="fineprint">Nothing to install: it opens in this tab.</p>
+   </div>
+  </div>
+</div>
+
+<main class="wrap">
+  <section aria-labelledby="how">
+    <h2 id="how">How it plays</h2>
+    <div class="steps">
+      <div class="step"><span class="num">01</span><div><b>One thumb</b><p>Steer with a stick that appears wherever your thumb lands. The chin gun aims and fires on its own.</p></div></div>
+      <div class="step"><span class="num num--amber">02</span><div><b>Out and back</b><p>Every crawler you kill drops salvage. Carry it home to bank it, and the base repairs your hull while you are there.</p></div></div>
+      <div class="step"><span class="num">03</span><div><b>Six legs, real weight</b><p>The tank walks. Each leg plants and steps, and the body rises, pitches and rolls over them. Turn hard and it takes shorter steps.</p></div></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="state">
+    <h2 id="state">Where the game is</h2>
+    <div class="two">
+      <div class="card">
+        <b>In the build today</b>
+        <ul>
+          <li>A tank that walks on six legs</li>
+          <li>A chin gun that fights the red crawler swarm for you</li>
+          <li>Salvage to pick up, a hold to fill and a base to bank it at</li>
+          <li>Hull damage, repairs at base, and a rebuilt tank if you are wrecked (the hold is lost)</li>
+        </ul>
+      </div>
+      <div class="card card--next">
+        <b>Planned next</b><span class="tag">not playable yet</span>
+        <ul>
+          <li>Charge and Shield: squat, charge a blast, or shield through a pack</li>
+          <li>Upgrades, new weapon slots and weapons that evolve</li>
+          <li>Six territories, each behind a barrier and a Warden</li>
+          <li>Sign in and carry one save between devices</li>
+          <li class="friend">Play with a friend: they scan a QR code and walk beside you</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="lab">
+    <h2 id="lab">The spider lab</h2>
+    <div class="card lab">
+      <div>
+        <b>A prototype of the next tank</b>
+        <p>A spider that really stands on six simulated legs, on a course of crates, a brick wall, a rope bridge, rollers, a seesaw and a jump, with a clock at the goal. It is made for a wide window; scan its QR code and your phone becomes the two-stick controller.</p>
+      </div>
+      <a class="btn btn--ghost" href="./lab/">Open the spider lab</a>
+    </div>
+  </section>
+
+  <section aria-labelledby="plays-on">
+    <h2 id="plays-on">Plays on</h2>
+    <div class="platforms"><span>Phone, held upright</span><span>Tablet</span><span>Desktop · WASD, arrows or a gamepad</span></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>obliterhex.com · <a href="https://greatfriendsgames.com/obliterhex">A Great Friends game</a></span>
+    <span id="build" hidden></span>
+  </div>
+</footer>
+<script>
+  // Which build is live: web/deploy.sh stamps version.txt with the commit it built from.
+  fetch('./version.txt', { cache: 'no-store' })
+    .then((reply) => (reply.ok ? reply.text() : ''))
+    .then((text) => {
+      const stamp = text.trim();
+      if (!/^[0-9a-f]{7,40}(\+changes)?$/.test(stamp)) return;
+      const build = document.getElementById('build');
+      build.textContent = 'Build ' + stamp.slice(0, 7) + (stamp.endsWith('+changes') ? ' + changes' : '');
+      build.hidden = false;
+    })
+    .catch(() => {});
 </script>
 </body>
 </html>

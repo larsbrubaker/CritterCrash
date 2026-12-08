@@ -1,6 +1,6 @@
 //! obliterhex-web: ObliterHex in the browser. The canvas, the frame loop, input (touch, keys,
 //! gamepad) and the wgpu surface are agg-gui-web-shell's; the game is `obliterhex`, on the
-//! content built into it. `web/build.sh` builds this crate with wasm-pack and `web/index.html`
+//! content built into it. `web/build.sh` builds this crate with wasm-pack and `web/play/index.html`
 //! loads it. Natively this crate is an empty library, so the workspace builds and tests as one.
 
 #[cfg(target_arch = "wasm32")]
@@ -13,7 +13,7 @@ mod browser {
     use wasm_bindgen::prelude::*;
     use web_time::Instant;
 
-    /// The id of the canvas `web/index.html` gives the game.
+    /// The id of the canvas `web/play/index.html` gives the game.
     const CANVAS_ID: &str = "game";
 
     struct GameHost {

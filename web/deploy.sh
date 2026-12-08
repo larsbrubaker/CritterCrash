@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the browser game and the spider lab (web/build.sh), deploys this folder, with the pad
+# Builds the browser game and the spider lab (web/build.sh), deploys this folder (the front
+# page, the game at /play/ and the lab at /lab/), with the pad
 # relay Worker (web/worker/relay.mjs), to https://obliterhex.com on Cloudflare
 # (web/wrangler.toml), and then checks the live site answers with this build.
 #
@@ -33,7 +34,7 @@ if [ "$live" != "$stamp" ]; then
   echo "The live site does not answer with this build: $site/version.txt says '$live', not '$stamp'." >&2
   exit 1
 fi
-for path in / /lab/ /lab/pad/ /pkg/obliterhex_web_bg.wasm /lab/pkg/spider_lab_web_bg.wasm; do
+for path in / /play/ /lab/ /lab/pad/ /pkg/obliterhex_web_bg.wasm /lab/pkg/spider_lab_web_bg.wasm; do
   curl -fsS -o /dev/null "$site$path" || { echo "The live site does not serve $path." >&2; exit 1; }
 done
 echo "Live at $site: build $stamp."

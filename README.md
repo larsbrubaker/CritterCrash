@@ -17,7 +17,7 @@ Meshy models made from concept images, baked to `assets/meshes/` (see `art/`).
 
 ```bash
 git submodule update --init && scripts/setup.sh   # once: links libs/ to the engine and libraries
-web/build.sh && python3 -m http.server -d web 8080   # then open http://localhost:8080
+web/build.sh && python3 -m http.server -d web 8080   # then open http://localhost:8080/play/
 cargo run -p obliterhex-native                        # or a desktop window
 web/deploy.sh                                         # build, deploy to https://obliterhex.com and check it
 scripts/gates.sh                                      # fmt, clippy, tests, wasm: must pass to land
@@ -34,8 +34,10 @@ scripts/gates.sh                                      # fmt, clippy, tests, wasm
 Every push to `main` deploys itself: once the gates pass, CI (`.github/workflows/ci.yml`) runs
 `web/deploy.sh`, which builds the game and the spider lab, deploys them to
 https://obliterhex.com and checks the live site answers with that commit.
-https://obliterhex.com/version.txt says which commit is live. The front page is the game; the
-spider lab (`Docs/PROTO_PHYSICS.md`) is at https://obliterhex.com/lab/.
+https://obliterhex.com/version.txt says which commit is live, and so does the front page's
+footer. The front page (`web/index.html`) says what the game is; the game is at
+https://obliterhex.com/play/ and the spider lab (`Docs/PROTO_PHYSICS.md`) at
+https://obliterhex.com/lab/.
 
 CI signs in to Cloudflare with two repository secrets, set once:
 

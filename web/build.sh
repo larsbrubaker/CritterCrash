@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Builds what the browser runs, with wasm-pack, into the web/ folder:
-#   game  crates/obliterhex-web into web/pkg, beside index.html           (obliterhex.com/)
+#   game  crates/obliterhex-web into web/pkg, for play/index.html         (obliterhex.com/play/)
 #   lab   crates/spider-lab-web into web/lab/pkg, beside lab/index.html   (obliterhex.com/lab/)
 # Serve the web/ folder with any static file server to play the game, for example
-# `python3 -m http.server -d web 8080`, and open http://localhost:8080 (on a phone on the same
-# network, http://<this computer's address>:8080). The lab's phone controller also needs the pad
+# `python3 -m http.server -d web 8080`, and open http://localhost:8080/play/ (on a phone on the
+# same network, http://<this computer's address>:8080/play/). http://localhost:8080 is the
+# site's front page (web/index.html), which needs no build. The lab's phone controller also needs the pad
 # relay, which is a Worker: run the site with `npx wrangler@4 dev --ip 0.0.0.0` in web/ instead,
 # and open http://<this computer's address>:8787/lab/.
 #
@@ -47,5 +48,5 @@ build() {
 
 if [ "$only" != "lab" ]; then build obliterhex-web pkg; fi
 if [ "$only" != "game" ]; then build spider-lab-web lab/pkg; fi
-echo "Serve the web/ folder to play: python3 -m http.server -d web 8080"
+echo "Serve the web/ folder to play: python3 -m http.server -d web 8080, then open http://localhost:8080/play/"
 echo "For the lab's phone controller, run the site with its relay: (cd web && npx wrangler@4 dev --ip 0.0.0.0)"
