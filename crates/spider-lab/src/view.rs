@@ -1,7 +1,11 @@
-//! The window's widget: the lab's scene in the cel style, the HUD over it, and the desktop keys.
+//! The window's widget: the lab's scene in the cel style, the HUD over it (`hud`), and the
+//! player's hands. The sticks come from three places, added together:
 //!
-//! The sticks come from the keys and, when a phone is connected (`PadLink`), from the phone; the
-//! two are added. Desktop keys:
+//! - **Thumbs on the screen** (a phone or tablet playing on its own): a stick appears under the
+//!   first thumb on each half of the screen and follows it (`Thumb`). A touch in the top left
+//!   corner starts the course again.
+//! - **A phone as the controller** (`PadLink`), which is also told what happens so it can buzz.
+//! - **Desktop keys**:
 //!
 //! | Keys | Stick |
 //! |---|---|
@@ -10,12 +14,8 @@
 //! | Up / Down | both sticks up / down |
 //! | Left / Right | turn: one stick up, the other down |
 //! | Space | both sticks apart (tap: jump, hold: rear up) |
-//! | R | back to the start |
+//! | R | the course from the start |
 //! | [ / ] | balance assist down / up |
-//!
-//! The HUD: the lab's name and the assist at the top left, the trick's name as it starts, the
-//! speed and gear at the bottom, both sticks as rings in the bottom corners, and at the top
-//! right the QR code a phone scans to become the controller (or that the phone is connected).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -30,6 +30,7 @@ use agg_gui::{Color, Size};
 use gfg_scene::{paint_scene, SceneRenderer, Style};
 use glam::Vec2;
 
+use crate::hud;
 use crate::lab::Lab;
 use crate::look;
 use crate::moves::Sticks;
@@ -42,17 +43,39 @@ pub struct PadLink {
     pub qr_dark: Vec<bool>,
     /// The phone's sticks now, and whether a phone is connected.
     pub read: Box<dyn FnMut() -> (Sticks, bool)>,
+    /// Tells the phone something happened, for it to buzz and show: `trick:NAME` as a trick
+    /// starts (`Trick::name`), `hit:S` for a blow of strength S (0 to 1, two decimals), `smash`
+    /// when something breaks, `goal` at the end of the course.
+    pub send: Box<dyn FnMut(&str)>,
+}
+
+/// A thumb's stick: the touch that holds it, where it came down and where it is now (the
+/// widget's own coordinates, y up).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Thumb {
+    pub id: u64,
+    pub from: Vec2,
+    pub at: Vec2,
 }
 
 /// The lab and what drives it, shared by the window's frame loop and the widget.
 pub struct LabState {
     pub lab: Lab,
     held: Vec<Key>,
-    pad: Option<PadLink>,
-    phone: bool,
+    pub(crate) pad: Option<PadLink>,
+    pub(crate) phone: bool,
+    /// The left and right thumbs on the screen.
+    pub(crate) thumbs: [Option<Thumb>; 2],
+    /// Touches already down that are not a stick's (the corner button's, or a third finger).
+    spare: Vec<u64>,
+    /// The widget's size, from its last paint.
+    pub(crate) size: Vec2,
 }
 
 pub type SharedLab = Rc<RefCell<LabState>>;
+
+/// The side of the corner square that starts the course again, pixels.
+pub const CORNER: f32 = 72.0;
 
 impl LabState {
     pub fn share(lab: Lab, pad: Option<PadLink>) -> SharedLab {
@@ -61,7 +84,69 @@ impl LabState {
             held: Vec::new(),
             pad,
             phone: false,
+            thumbs: [None; 2],
+            spare: Vec::new(),
+            size: Vec2::new(1280.0, 720.0),
         }))
+    }
+
+    /// A thumb stick's reach, pixels: how far a thumb moves for a full push.
+    pub fn reach(&self) -> f32 {
+        (self.size.min_element() * 0.13).max(36.0)
+    }
+
+    /// Whether the screen is being played by touch.
+    pub fn touching(&self) -> bool {
+        agg_gui::touch_state::touch_seen_this_session()
+    }
+
+    /// Follows the touches on the screen: each half's first touch is that side's stick.
+    fn thumb_sticks(&mut self) -> Sticks {
+        let touches = agg_gui::touch_points::active();
+        let live = |id: u64| touches.iter().any(|t| t.id == id);
+        self.spare.retain(|id| live(*id));
+        for slot in &mut self.thumbs {
+            if slot.is_some_and(|t| !live(t.id)) {
+                *slot = None;
+            }
+        }
+        for t in &touches {
+            let at = Vec2::new(t.pos.x as f32, t.pos.y as f32);
+            if let Some(thumb) = self.thumbs.iter_mut().flatten().find(|h| h.id == t.id) {
+                thumb.at = at;
+                continue;
+            }
+            if self.spare.contains(&t.id) {
+                continue;
+            }
+            // A new touch: the corner button, or the stick of the half it is on.
+            if at.x < CORNER && at.y > self.size.y - CORNER {
+                self.lab.reset();
+                self.spare.push(t.id);
+                continue;
+            }
+            let side = usize::from(at.x > self.size.x / 2.0);
+            match self.thumbs[side] {
+                None => {
+                    self.thumbs[side] = Some(Thumb {
+                        id: t.id,
+                        from: at,
+                        at,
+                    })
+                }
+                Some(_) => self.spare.push(t.id),
+            }
+        }
+        let reach = self.reach();
+        let stick = |t: Option<Thumb>| {
+            t.map_or(Vec2::ZERO, |t| {
+                ((t.at - t.from) / reach).clamp_length_max(1.0)
+            })
+        };
+        Sticks {
+            left: stick(self.thumbs[0]),
+            right: stick(self.thumbs[1]),
+        }
     }
 
     /// The keys' sticks.
@@ -106,9 +191,12 @@ impl LabState {
         s
     }
 
-    /// Runs the lab on by a frame of `dt` seconds.
+    /// Runs the lab on by a frame of `dt` seconds, and tells the phone what happened.
     pub fn advance(&mut self, dt: f32) {
         let mut s = self.key_sticks();
+        let thumbs = self.thumb_sticks();
+        s.left += thumbs.left;
+        s.right += thumbs.right;
         self.phone = false;
         if let Some(pad) = &mut self.pad {
             let (p, connected) = (pad.read)();
@@ -120,13 +208,14 @@ impl LabState {
         s.left = clamp(s.left);
         s.right = clamp(s.right);
         self.lab.advance(dt, s);
+        let messages = self.lab.take_messages();
+        if let Some(pad) = &mut self.pad {
+            for m in &messages {
+                (pad.send)(m);
+            }
+        }
     }
 }
-
-const CYAN: Color = Color::rgba(0.22, 0.91, 1.0, 1.0);
-const CORAL: Color = Color::rgba(1.0, 0.42, 0.42, 1.0);
-const INK: Color = Color::rgba(0.06, 0.07, 0.12, 1.0);
-const PAPER: Color = Color::rgba(0.97, 0.98, 1.0, 1.0);
 
 /// The lab's widget (see the module header).
 pub struct LabView {
@@ -147,116 +236,6 @@ impl LabView {
             state,
             renderer: Rc::new(RefCell::new(renderer)),
             font: Arc::new(agg_gui::fonts::standard_ui_font()),
-        }
-    }
-}
-
-fn text(ctx: &mut dyn DrawCtx, s: &str, x: f64, y: f64, size: f64, color: Color) {
-    ctx.set_fill_color(color);
-    ctx.set_font_size(size);
-    ctx.fill_text(s, x, y);
-}
-
-fn text_width(ctx: &mut dyn DrawCtx, s: &str, size: f64) -> f64 {
-    ctx.set_font_size(size);
-    ctx.measure_text(s).map_or(0.0, |m| m.width)
-}
-
-/// A stick as a ring and its knob.
-fn stick(ctx: &mut dyn DrawCtx, cx: f64, cy: f64, r: f64, at: Vec2) {
-    ctx.set_fill_color(Color::rgba(0.06, 0.07, 0.12, 0.35));
-    ctx.begin_path();
-    ctx.circle(cx, cy, r);
-    ctx.fill();
-    ctx.set_stroke_color(CYAN);
-    ctx.set_line_width(2.0);
-    ctx.begin_path();
-    ctx.circle(cx, cy, r);
-    ctx.stroke();
-    ctx.set_fill_color(CYAN);
-    ctx.begin_path();
-    ctx.circle(
-        cx + at.x as f64 * r * 0.7,
-        cy + at.y as f64 * r * 0.7,
-        r * 0.35,
-    );
-    ctx.fill();
-}
-
-fn hud(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
-    let lab = &s.lab;
-    let pad = 16.0;
-    text(ctx, "SPIDER LAB", pad, h - pad - 18.0, 20.0, INK);
-    let assist = format!(
-        "balance assist {:.1}   [ / ] to change",
-        lab.controller.assist
-    );
-    text(ctx, &assist, pad, h - pad - 40.0, 13.0, INK);
-    let keys = "WS/IK legs   arrows: both   space: apart   R: reset";
-    text(ctx, keys, pad, h - pad - 58.0, 12.0, INK);
-
-    // The trick as it starts.
-    if let Some((trick, ago)) = lab.last_trick() {
-        if ago < 0.9 {
-            let size = 46.0 * (1.0 + 0.25 * (1.0 - (ago / 0.15).min(1.0) as f64));
-            let name = format!("{}!", trick.name());
-            let tw = text_width(ctx, &name, size);
-            let (x, y) = ((w - tw) / 2.0, h * 0.72);
-            text(ctx, &name, x + 3.0, y - 3.0, size, INK);
-            text(ctx, &name, x, y, size, CORAL);
-        }
-    }
-
-    // Speed and gear.
-    let speed = format!("{:.1} m/s", lab.forward_speed().abs());
-    let sw = text_width(ctx, &speed, 18.0);
-    text(ctx, &speed, (w - sw) / 2.0, pad + 22.0, 18.0, INK);
-    let gw = 160.0;
-    ctx.set_fill_color(Color::rgba(0.06, 0.07, 0.12, 0.3));
-    ctx.begin_path();
-    ctx.rounded_rect((w - gw) / 2.0, pad, gw, 8.0, 3.0);
-    ctx.fill();
-    ctx.set_fill_color(CORAL);
-    ctx.begin_path();
-    ctx.rounded_rect((w - gw) / 2.0, pad, gw * lab.moves.gear() as f64, 8.0, 3.0);
-    ctx.fill();
-
-    let sticks = lab.sticks();
-    stick(ctx, pad + 50.0, pad + 50.0, 40.0, sticks.left);
-    stick(ctx, w - pad - 50.0, pad + 50.0, 40.0, sticks.right);
-
-    // The phone.
-    if let Some(p) = &s.pad {
-        if s.phone {
-            let msg = "PHONE CONNECTED";
-            let mw = text_width(ctx, msg, 14.0);
-            text(ctx, msg, w - pad - mw, h - pad - 16.0, 14.0, CYAN);
-        } else {
-            let module = 4.0;
-            let quiet = 4.0 * module;
-            let side = p.qr_size as f64 * module + 2.0 * quiet;
-            let (x0, y0) = (w - pad - side, h - pad - side);
-            ctx.set_fill_color(PAPER);
-            ctx.begin_path();
-            ctx.rounded_rect(x0, y0, side, side, 6.0);
-            ctx.fill();
-            ctx.set_fill_color(INK);
-            ctx.begin_path();
-            for row in 0..p.qr_size {
-                for col in 0..p.qr_size {
-                    if p.qr_dark[row * p.qr_size + col] {
-                        let x = x0 + quiet + col as f64 * module;
-                        let y = y0 + side - quiet - (row + 1) as f64 * module;
-                        ctx.rect(x, y, module, module);
-                    }
-                }
-            }
-            ctx.fill();
-            let a = "Scan to drive with your phone";
-            let aw = text_width(ctx, a, 12.0);
-            text(ctx, a, w - pad - aw, y0 - 16.0, 12.0, INK);
-            let uw = text_width(ctx, &p.url, 11.0);
-            text(ctx, &p.url, w - pad - uw, y0 - 31.0, 11.0, INK);
         }
     }
 }
@@ -289,17 +268,18 @@ impl Widget for LabView {
 
     fn paint(&mut self, ctx: &mut dyn DrawCtx) {
         let (w, h) = (self.bounds.width, self.bounds.height);
+        self.state.borrow_mut().size = Vec2::new(w as f32, h as f32);
         let state = self.state.borrow();
         let scene = look::scene(&state.lab, (w / h.max(1.0)) as f32);
         self.renderer.borrow_mut().set_scene(scene);
         if !paint_scene(ctx, &self.renderer, w, h) {
-            ctx.set_fill_color(Color::rgba(0.56, 0.77, 1.0, 1.0));
+            ctx.set_fill_color(Color::rgba(0.44, 0.76, 1.0, 1.0));
             ctx.begin_path();
             ctx.rect(0.0, 0.0, w, h);
             ctx.fill();
         }
         ctx.set_font(Arc::clone(&self.font));
-        hud(ctx, &state, w, h);
+        hud::draw(ctx, &state, w, h);
     }
 
     fn on_event(&mut self, event: &Event) -> EventResult {

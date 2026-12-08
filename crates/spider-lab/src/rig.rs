@@ -6,7 +6,9 @@
 //! The legs are built standing, on the angles `ik` gives for the rest stance, so the spider
 //! starts on its feet. A joint's angle reads 0 with its leg straight out level, as in `ik`.
 
-use box3d_rust::body::{body_get_contact_data, body_get_transform};
+use box3d_rust::body::{
+    body_apply_torque, body_get_contact_data, body_get_transform, destroy_body,
+};
 use box3d_rust::joint::create_revolute_joint;
 use box3d_rust::joint::{
     revolute_joint_get_angle, revolute_joint_set_max_motor_torque, revolute_joint_set_motor_speed,
@@ -120,7 +122,7 @@ impl Rig {
             friction: t.body.friction,
             restitution: 0.0,
         };
-        b3::add_hull(world, hull, &points, hull_stuff, true);
+        b3::add_hull(world, hull, &points, hull_stuff, b3::SPIDER);
 
         let r = t.leg.thickness;
         let mut legs = Vec::new();
@@ -151,10 +153,17 @@ impl Rig {
                     Vec3::X * lengths[k],
                     r,
                     stuff,
-                    true,
+                    b3::SPIDER,
                 );
                 if k == 2 {
-                    b3::add_sphere(world, body, Vec3::X * lengths[k], t.leg.foot, stuff, true);
+                    b3::add_sphere(
+                        world,
+                        body,
+                        Vec3::X * lengths[k],
+                        t.leg.foot,
+                        stuff,
+                        b3::SPIDER,
+                    );
                 }
                 links[k] = body;
             }
@@ -190,6 +199,16 @@ impl Rig {
         }
         let mass = t.body.mass + 6.0 * t.leg.masses.iter().sum::<f32>();
         Rig { hull, legs, mass }
+    }
+
+    /// Takes the spider out of the world (its joints go with its bodies).
+    pub fn remove(&self, world: &mut World) {
+        for leg in &self.legs {
+            for link in leg.links {
+                destroy_body(world, link);
+            }
+        }
+        destroy_body(world, self.hull);
     }
 
     pub fn hull_pose(&self, world: &World) -> Pose {
@@ -233,6 +252,51 @@ impl Rig {
             let speed = (servo.gain * wrap(want - at)).clamp(-servo.max_speed, servo.max_speed);
             revolute_joint_set_motor_speed(world, joint, speed);
             revolute_joint_set_max_motor_torque(world, joint, servo.torque[k] * strength);
+        }
+    }
+
+    /// The centre of leg `i`'s boot, in the world.
+    pub fn boot(&self, world: &World, t: &Tuning, i: usize) -> Vec3 {
+        Pose::of(world, self.legs[i].links[2]).apply(Vec3::X * t.leg.tibia)
+    }
+
+    /// Makes leg `i` push on the ground: its three joints are given the torques that hold the
+    /// ground's force `force` on its foot at `contact` (both in the world), each within its
+    /// motor's torque times `strength`. A joint's torque turns the link beyond it one way and
+    /// the link before it the other, as a motor does, so nothing outside the spider pushes it.
+    pub fn push(
+        &self,
+        world: &mut World,
+        i: usize,
+        contact: Vec3,
+        force: Vec3,
+        servo: &ServoTuning,
+        strength: f32,
+    ) {
+        let leg = &self.legs[i];
+        let hull = Pose::of(world, self.hull);
+        let links = leg.links.map(|b| Pose::of(world, b));
+        // Each joint: where it is, its axis, the body before it and the body beyond it.
+        let joints = [
+            (links[0].at, hull.turn * Vec3::Z, self.hull, leg.links[0]),
+            (
+                links[1].at,
+                links[0].turn * -Vec3::Y,
+                leg.links[0],
+                leg.links[1],
+            ),
+            (
+                links[2].at,
+                links[1].turn * -Vec3::Y,
+                leg.links[1],
+                leg.links[2],
+            ),
+        ];
+        for (k, (at, axis, before, beyond)) in joints.into_iter().enumerate() {
+            let most = servo.torque[k] * strength;
+            let torque = (-axis.dot((contact - at).cross(force))).clamp(-most, most);
+            body_apply_torque(world, beyond, b3::v(axis * torque), true);
+            body_apply_torque(world, before, b3::v(axis * -torque), true);
         }
     }
 

@@ -1,11 +1,13 @@
 //! spider-pad end to end: serves the page, reads sticks over a real WebSocket, lets go when the
-//! phone leaves, ignores junk, clamps, and encodes its QR code.
+//! phone leaves, ignores junk, clamps, sends the game's events to every page, and encodes its QR
+//! code.
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
-use spider_pad::{PadServer, PadState, QrCode, CONNECTED_WITHIN};
+use spider_pad::message::MAX_EVENT_LEN;
+use spider_pad::{PadServer, PadState, QrCode, CONNECTED_WITHIN, PAGE};
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
@@ -26,6 +28,34 @@ fn wait_for(pad: &PadServer, want: impl Fn(&PadState) -> bool) -> PadState {
             return state;
         }
         std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Polls until `want` holds or two seconds pass, and says whether it came to hold.
+fn eventually(want: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !want() {
+        if Instant::now() > deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    true
+}
+
+/// The next text message the server sends `client`, waiting at most two seconds.
+fn next_text(client: &mut Client) -> Option<String> {
+    if let MaybeTlsStream::Plain(stream) = client.get_ref() {
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+    }
+    loop {
+        match client.read() {
+            Ok(Message::Text(text)) => return Some(text.as_str().to_string()),
+            Ok(_) => {}
+            Err(_) => return None,
+        }
     }
 }
 
@@ -51,9 +81,84 @@ fn serves_the_controller_page() {
     );
     assert!(response.contains("\"/ws\""), "the page streams to /ws");
     assert!(
-        !response.contains("https://"),
+        !response.contains("https://") && !response.contains("http://"),
         "the page loads nothing from outside"
     );
+    let body = response.split_once("\r\n\r\n").unwrap().1;
+    assert_eq!(body, PAGE, "the whole page arrives");
+}
+
+#[test]
+fn the_page_serves_the_web_too() {
+    // One file for both: with a room in its address it talks to the site's relay, and without
+    // one to the server that served it.
+    assert!(PAGE.contains("\"/pad/ws/\""), "the relay's path");
+    assert!(PAGE.contains("role=pad"));
+    assert!(PAGE.contains("navigator.vibrate") && PAGE.contains("wakeLock"));
+}
+
+#[test]
+fn counts_its_pages() {
+    let pad = PadServer::start(0).unwrap();
+    assert_eq!(pad.pages(), 0);
+    let first = connect(&pad);
+    let mut second = connect(&pad);
+    assert!(eventually(|| pad.pages() == 2));
+    second.close(None).unwrap();
+    while second.read().is_ok() {}
+    assert!(eventually(|| pad.pages() == 1));
+    drop(first);
+    assert!(eventually(|| pad.pages() == 0));
+}
+
+#[test]
+fn tells_every_page_what_happened() {
+    let pad = PadServer::start(0).unwrap();
+    pad.send("goal"); // nobody to hear it: nothing happens
+    let mut first = connect(&pad);
+    let mut second = connect(&pad);
+    assert!(eventually(|| pad.pages() == 2));
+    let events = ["trick:SLIDE STOP", "hit:0.42", "smash", "goal"];
+    for event in events {
+        pad.send(event);
+    }
+    for client in [&mut first, &mut second] {
+        for event in events {
+            assert_eq!(next_text(client).as_deref(), Some(event));
+        }
+    }
+    // The sticks still come the other way on the same socket.
+    second
+        .send(Message::text(r#"{"l":[0.5,0],"r":[0,0.5]}"#))
+        .unwrap();
+    assert_eq!(wait_for(&pad, |s| s.connected).left, [0.5, 0.0]);
+}
+
+#[test]
+fn an_event_arrives_quickly() {
+    let pad = PadServer::start(0).unwrap();
+    let mut client = connect(&pad);
+    assert!(eventually(|| pad.pages() == 1));
+    let sent = Instant::now();
+    pad.send("trick:SLAM");
+    assert_eq!(next_text(&mut client).as_deref(), Some("trick:SLAM"));
+    assert!(
+        sent.elapsed() < Duration::from_millis(100),
+        "a buzz must feel instant: {:?}",
+        sent.elapsed()
+    );
+}
+
+#[test]
+fn drops_events_no_page_may_be_sent() {
+    let pad = PadServer::start(0).unwrap();
+    let mut client = connect(&pad);
+    assert!(eventually(|| pad.pages() == 1));
+    pad.send("");
+    pad.send(&"x".repeat(MAX_EVENT_LEN + 1));
+    pad.send("two\nlines");
+    pad.send("smash");
+    assert_eq!(next_text(&mut client).as_deref(), Some("smash"));
 }
 
 #[test]

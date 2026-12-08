@@ -1,0 +1,139 @@
+//! The lab as a whole: the spider stands and walks on its legs, the same sticks always give
+//! the same run, things on the course break and are gone, and a held trick is named once.
+
+use glam::{Vec2, Vec3};
+use spider_lab::lab::STEP;
+use spider_lab::moves::{Moves, Trick};
+use spider_lab::room::Kind;
+use spider_lab::{Lab, Sticks, Tuning};
+
+fn both(y: f32) -> Sticks {
+    Sticks {
+        left: Vec2::new(0.0, y),
+        right: Vec2::new(0.0, y),
+    }
+}
+
+fn run(lab: &mut Lab, sticks: Sticks, seconds: f32) {
+    for _ in 0..(seconds / STEP) as usize {
+        lab.step(sticks);
+    }
+}
+
+fn tilt_degrees(lab: &Lab) -> f32 {
+    let up = lab.rig.hull_pose(&lab.world).turn * Vec3::Z;
+    up.z.clamp(-1.0, 1.0).acos().to_degrees()
+}
+
+#[test]
+fn it_stands_still_on_six_feet() {
+    let mut lab = Lab::bare(Tuning::embedded());
+    run(&mut lab, Sticks::default(), 2.0);
+    let hull = lab.rig.hull_pose(&lab.world).at;
+    assert!((0.7..0.9).contains(&hull.z), "at its height: {}", hull.z);
+    assert!(hull.truncate().length() < 0.1, "where it started: {hull}");
+    assert!(tilt_degrees(&lab) < 1.0, "level");
+    assert_eq!(lab.controller.feet_down(), [true; 6]);
+}
+
+#[test]
+fn it_walks_forward_upright() {
+    let mut lab = Lab::bare(Tuning::embedded());
+    let mut worst = 0.0f32;
+    for _ in 0..(4.0 / STEP) as usize {
+        lab.step(both(0.8));
+        worst = worst.max(tilt_degrees(&lab));
+    }
+    let hull = lab.rig.hull_pose(&lab.world).at;
+    assert!(hull.x > 4.0, "it covers ground: {}", hull.x);
+    assert!(hull.y.abs() < 0.5, "in a straight line: {}", hull.y);
+    assert!(worst < 10.0, "without tipping: {worst}");
+}
+
+#[test]
+fn the_same_sticks_give_the_same_run() {
+    let drive = |lab: &mut Lab| {
+        run(lab, both(1.0), 1.5);
+        run(
+            lab,
+            Sticks {
+                left: Vec2::new(0.0, 1.0),
+                right: Vec2::new(0.0, -1.0),
+            },
+            1.0,
+        );
+        lab.rig.hull_pose(&lab.world)
+    };
+    let (mut a, mut b) = (Lab::new(Tuning::embedded()), Lab::new(Tuning::embedded()));
+    let (pa, pb) = (drive(&mut a), drive(&mut b));
+    assert_eq!(pa.at, pb.at);
+    assert_eq!(pa.turn, pb.turn);
+}
+
+#[test]
+fn crates_it_walks_into_are_smashed_then_gone() {
+    let mut lab = Lab::new(Tuning::embedded());
+    let mut told = 0u32;
+    for _ in 0..(12.0 / STEP) as usize {
+        lab.step(both(0.8));
+        told += lab.take_messages().iter().filter(|m| *m == "smash").count() as u32;
+    }
+    assert!(
+        lab.run.smashed > 0,
+        "it reached the crates and knocked some"
+    );
+    assert_eq!(told, lab.run.smashed, "each one is told to the phone");
+    // Whatever was knocked more than a moment ago has burst and is gone; nothing else is.
+    let after = lab.tuning.feel.burst_after;
+    let mut gone = 0;
+    for p in &lab.room.props {
+        let due = p.knocked.is_some_and(|at| lab.time() - at > after + STEP);
+        if p.knocked.is_some_and(|at| lab.time() - at < after - STEP) || p.knocked.is_none() {
+            assert!(!p.gone, "nothing bursts before its moment");
+        }
+        if due {
+            assert!(p.gone && p.kind == Kind::Breakable);
+            gone += 1;
+        }
+    }
+    assert!(gone > 0);
+}
+
+#[test]
+fn starting_at_a_checkpoint_puts_the_spider_there() {
+    let mut lab = Lab::new(Tuning::embedded());
+    lab.start_at(2);
+    let at = lab.room.checkpoints[2];
+    let hull = lab.rig.hull_pose(&lab.world).at;
+    assert!((hull - at).truncate().length() < 0.01);
+    assert_eq!(lab.run.checkpoint, 2);
+    // Past the last one is the last one.
+    lab.start_at(99);
+    assert_eq!(lab.run.checkpoint, lab.room.checkpoints.len() - 1);
+    run(&mut lab, Sticks::default(), 1.0);
+    assert!(tilt_degrees(&lab) < 2.0, "and it stands there");
+}
+
+#[test]
+fn a_held_hunker_is_named_once() {
+    let tuning = Tuning::embedded();
+    let mut moves = Moves::new();
+    let together = Sticks {
+        left: Vec2::new(1.0, 0.0),
+        right: Vec2::new(-1.0, 0.0),
+    };
+    let mut named = 0;
+    for _ in 0..120 {
+        let (cmd, started) = moves.read(together, STEP, 0.0, &tuning);
+        assert!(cmd.rise < 0.0, "it stays down all the while");
+        assert_eq!(moves.active(), Some(Trick::Hunker));
+        named += usize::from(started == Some(Trick::Hunker));
+    }
+    assert_eq!(named, 1);
+    // Let go and hold again: a new hunker, named again.
+    for _ in 0..10 {
+        moves.read(Sticks::default(), STEP, 0.0, &tuning);
+    }
+    let (_, started) = moves.read(together, STEP, 0.0, &tuning);
+    assert_eq!(started, Some(Trick::Hunker));
+}

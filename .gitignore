@@ -1,6 +1,7 @@
 /target
 /libs
 /web/pkg
+/web/lab/pkg
 .env
 .DS_Store
 /web/.wrangler

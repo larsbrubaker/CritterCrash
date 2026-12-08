@@ -4,12 +4,14 @@
 //!
 //! `GET /` answers with the controller page; `GET /ws` upgrades to a WebSocket the page streams
 //! stick messages over (see `message`). The newest WebSocket connection drives: messages from an
-//! older one are read and dropped. Every thread polls a shared stop flag, so dropping the
-//! `PadServer` ends them all.
+//! older one are read and dropped. Events from the game go the other way, to every open page:
+//! each connection has a short queue that its own thread empties between reads. Every thread
+//! polls a shared stop flag, so dropping the `PadServer` ends them all.
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -18,13 +20,19 @@ use tungstenite::{Message, WebSocket};
 
 use crate::message;
 
-/// The controller page, served at `/`.
-pub(crate) const PAGE: &str = include_str!("page.html");
+/// The controller page, served at `/`. It is the web build's page too (obliterhex.com/lab/pad/),
+/// kept as one file in web/: the page itself picks the relay or this server's `/ws`.
+pub const PAGE: &str = include_str!("../../../web/lab/pad/index.html");
 
 /// How often a waiting thread looks at the stop flag.
 const POLL: Duration = Duration::from_millis(20);
-/// How long a WebSocket read waits before the thread checks the stop flag again.
-const WS_READ_TIMEOUT: Duration = Duration::from_millis(100);
+/// How long a WebSocket read waits before the thread looks at its event queue and the stop
+/// flag again. It is the longest an event waits to be written, and a buzz must feel instant.
+const WS_READ_TIMEOUT: Duration = Duration::from_millis(5);
+/// How long a write may take before the page counts as gone (a phone that left without closing).
+const WS_WRITE_TIMEOUT: Duration = Duration::from_secs(1);
+/// How many events may wait for one page; more are dropped, as the page is not keeping up.
+const EVENT_QUEUE: usize = 32;
 /// How long a client has to send its request head.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
 /// The largest request head we read.
@@ -40,6 +48,22 @@ pub(crate) struct Shared {
     /// The id of the newest WebSocket connection, the one that drives.
     driver: u64,
     next_id: u64,
+    /// Every open WebSocket connection's id and the way into its event queue.
+    pages: Vec<(u64, SyncSender<String>)>,
+}
+
+impl Shared {
+    /// How many pages have a WebSocket open.
+    pub(crate) fn pages(&self) -> usize {
+        self.pages.len()
+    }
+
+    /// Queues `event` for every open page; a page whose queue is full misses it.
+    pub(crate) fn queue_event(&self, event: &str) {
+        for (_, queue) in &self.pages {
+            let _ = queue.try_send(event.to_string());
+        }
+    }
 }
 
 pub(crate) fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
@@ -186,23 +210,26 @@ fn serve_socket(stream: TcpStream, shared: &Mutex<Shared>, stop: &AtomicBool) {
         return;
     };
     eprintln!("pad: a controller connected");
-    if socket
-        .get_ref()
-        .set_read_timeout(Some(WS_READ_TIMEOUT))
-        .is_err()
+    let stream = socket.get_ref();
+    if stream.set_read_timeout(Some(WS_READ_TIMEOUT)).is_err()
+        || stream.set_write_timeout(Some(WS_WRITE_TIMEOUT)).is_err()
     {
         return;
     }
+    let (queue, events) = mpsc::sync_channel(EVENT_QUEUE);
     let id = {
         let mut state = lock(shared);
         state.next_id += 1;
         state.driver = state.next_id;
-        state.driver
+        let id = state.driver;
+        state.pages.push((id, queue));
+        id
     };
-    read_messages(&mut socket, id, shared, stop);
+    run_socket(&mut socket, id, &events, shared, stop);
     let _ = socket.close(None);
     let _ = socket.flush();
     let mut state = lock(shared);
+    state.pages.retain(|(page, _)| *page != id);
     if state.driver == id {
         // The driving phone has gone: the sticks let go at once.
         state.left = [0.0; 2];
@@ -211,9 +238,11 @@ fn serve_socket(stream: TcpStream, shared: &Mutex<Shared>, stop: &AtomicBool) {
     }
 }
 
-fn read_messages(
+/// Reads the page's stick messages and writes it the game's events, until either end stops.
+fn run_socket(
     socket: &mut WebSocket<TcpStream>,
     id: u64,
+    events: &Receiver<String>,
     shared: &Mutex<Shared>,
     stop: &AtomicBool,
 ) {
@@ -236,10 +265,15 @@ fn read_messages(
                 if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
             Err(_) => return,
         }
-        if let Err(tungstenite::Error::Io(e)) = socket.flush() {
-            if !matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
+        for event in events.try_iter() {
+            if socket.write(Message::text(event)).is_err() {
                 return;
             }
+        }
+        // A flush that fails or times out means the page has gone (a phone that left without
+        // closing): stop, so its queue goes too.
+        if socket.flush().is_err() {
+            return;
         }
     }
 }

@@ -3,8 +3,9 @@
 //! world is z up (gravity along -z), the same axes the game draws in, so nothing is swapped.
 //!
 //! Collision categories: the spider's own shapes are `SPIDER` and never touch each other (one
-//! negative group); everything else is `WORLD`. A ground probe (`down`) sees only `WORLD`, so it
-//! finds what the spider stands on, never the spider.
+//! negative group); what can be stood on is `WORLD`; small loose things are `DEBRIS`. A ground
+//! probe (`down`) sees only `WORLD`, so it finds what the spider stands on, never the spider
+//! or a crate in its way.
 
 use box3d_rust::body::create_body;
 use box3d_rust::geometry::{Capsule, Sphere};
@@ -19,8 +20,12 @@ use glam::{Quat, Vec3};
 
 /// The spider's shapes.
 pub const SPIDER: u64 = 0x2;
-/// Everything else.
+/// What can be stood on: the ground, and the big loose pieces (planks, boards, blocks).
 pub const WORLD: u64 = 0x1;
+/// Small loose things: crates, bricks, rollers. They are hit and shoved like anything else, but
+/// the ground probe does not see them, so the spider wades through them and does not climb
+/// them.
+pub const DEBRIS: u64 = 0x4;
 /// The group every spider shape is in: negative, so they never collide with each other.
 pub const SPIDER_GROUP: i32 = -7;
 
@@ -60,16 +65,14 @@ pub struct Stuff {
     pub restitution: f32,
 }
 
-fn shape_def(stuff: Stuff, spider: bool) -> ShapeDef {
+fn shape_def(stuff: Stuff, category: u64) -> ShapeDef {
     let mut d = default_shape_def();
     d.density = stuff.density;
     d.base_material.friction = stuff.friction;
     d.base_material.restitution = stuff.restitution;
-    if spider {
-        d.filter.category_bits = SPIDER;
+    d.filter.category_bits = category;
+    if category == SPIDER {
         d.filter.group_index = SPIDER_GROUP;
-    } else {
-        d.filter.category_bits = WORLD;
     }
     d
 }
@@ -88,16 +91,16 @@ pub fn body(world: &mut World, at: Vec3, turn: Quat, moving: bool) -> BodyId {
 }
 
 /// A box of half sizes `half`, centred on the body's origin.
-pub fn add_box(world: &mut World, body: BodyId, half: Vec3, stuff: Stuff, spider: bool) {
+pub fn add_box(world: &mut World, body: BodyId, half: Vec3, stuff: Stuff, category: u64) {
     let hull = make_box_hull(half.x, half.y, half.z);
-    create_hull_shape(world, body, &shape_def(stuff, spider), &hull.base);
+    create_hull_shape(world, body, &shape_def(stuff, category), &hull.base);
 }
 
 /// A convex hull of `points` (body coordinates).
-pub fn add_hull(world: &mut World, body: BodyId, points: &[Vec3], stuff: Stuff, spider: bool) {
+pub fn add_hull(world: &mut World, body: BodyId, points: &[Vec3], stuff: Stuff, category: u64) {
     let pts: Vec<BVec3> = points.iter().map(|p| v(*p)).collect();
     let hull: HullData = create_hull(&pts, pts.len() as i32).expect("a convex hull of the points");
-    create_hull_shape(world, body, &shape_def(stuff, spider), &hull);
+    create_hull_shape(world, body, &shape_def(stuff, category), &hull);
 }
 
 /// A capsule from `a` to `b` (body coordinates).
@@ -108,14 +111,14 @@ pub fn add_capsule(
     b: Vec3,
     radius: f32,
     stuff: Stuff,
-    spider: bool,
+    category: u64,
 ) {
     let c = Capsule {
         center1: v(a),
         center2: v(b),
         radius,
     };
-    create_capsule_shape(world, body, &shape_def(stuff, spider), &c);
+    create_capsule_shape(world, body, &shape_def(stuff, category), &c);
 }
 
 /// A sphere at `at` (body coordinates).
@@ -125,13 +128,13 @@ pub fn add_sphere(
     at: Vec3,
     radius: f32,
     stuff: Stuff,
-    spider: bool,
+    category: u64,
 ) {
     let s = Sphere {
         center: v(at),
         radius,
     };
-    create_sphere_shape(world, body, &shape_def(stuff, spider), &s);
+    create_sphere_shape(world, body, &shape_def(stuff, category), &s);
 }
 
 /// The first world surface straight down from `from`, within `reach` metres: its point, or None.

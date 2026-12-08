@@ -1,20 +1,29 @@
-//! What makes the rig walk. Each step:
+//! What makes the rig walk: the legs carry the hull by the forces their own joints make, with no
+//! outside hand on it. Each step:
 //!
 //! 1. The gait (`gfg_anim::Gait`, the one that keeps legs from crossing) is fed the hull's real
 //!    place and heading and the velocity the player asks for, and moves the feet on. A ray cast
 //!    down into the world gives it the ground where each foot comes down.
-//! 2. The hull's wanted pose is its place a moment ahead along the asked-for velocity, at the
-//!    standing height over the planted feet, tilted as a trick asks.
-//! 3. Each leg's joints are solved (`ik`) to put its boot on the gait's foot from that wanted
-//!    pose, and its servos turn toward them (`Rig::drive`). So the planted legs push the hull
-//!    toward where it should be, through the friction of their boots; a leg that meets
-//!    something stalls against it or shoves it.
-//! 4. The balance assist (`AssistTuning`) adds springs on the hull toward the wanted height,
-//!    level and velocity, only while enough feet are down; at level 0 the legs do it all.
+//! 2. The force and turning force the whole spider needs now are worked out (`wanted`): enough
+//!    up to hold its weight at the standing height, sideways to reach the asked-for velocity,
+//!    and a turn to stay level (or tilted as a trick asks) and to yaw as asked.
+//! 3. That is shared out among the feet that are standing on something (`share::share_out`):
+//!    each foot's push on the ground, which can only press down and cannot ask more grip than
+//!    its boot has.
+//! 4. Each standing leg's three joints are given the torques that make its foot push so
+//!    (`Rig::push`), within its motors' strength. So a foot on a plank loads the plank, a leg
+//!    against a wall is pushed back, and a spider with no feet down has nothing to steer with.
+//! 5. A leg in the air is a servo: its joints are solved (`ik`) for where the gait wants the
+//!    boot and its motors turn there (`Rig::drive`). A trick may take the two front legs as
+//!    arms (`Arms`): held up when rearing, struck down in a slam.
+//!
+//! The balance assist (`AssistTuning`) is an outside hand: at level s (0 to 1) it pushes the
+//! hull directly with the share s of what step 2 asks, and the legs are asked for the rest. At
+//! 0 the legs do it all; the window can change it to compare.
 
 use box3d_rust::body::{
     body_apply_force_to_center, body_apply_torque, body_get_angular_velocity,
-    body_get_linear_velocity, body_set_linear_velocity,
+    body_get_linear_velocity, body_get_mass, body_get_world_center,
 };
 use box3d_rust::world::World;
 use gfg_anim::legs::{BodyPose, Gait, GaitSpec, LegSpec};
@@ -22,9 +31,21 @@ use glam::{Quat, Vec2, Vec3};
 
 use crate::b3;
 use crate::rig::{rest_foot, Rig};
+use crate::share::{share_out, Foot, Wrench};
 use crate::tuning::Tuning;
 
 const GRAVITY: f32 = 9.8;
+/// The two front legs: front-left and front-right.
+pub const FRONT: [usize; 2] = [0, 5];
+
+/// What a trick does with the two front legs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arms {
+    /// Held up and forward, off the ground.
+    Raised,
+    /// Driven down and forward, to hit what is ahead.
+    Strike,
+}
 
 /// What the moves ask of the legs this step.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,10 +60,18 @@ pub struct Command {
     pub tilt: f32,
     /// The motors' strength, times their usual torque.
     pub strength: f32,
-    /// How much of the assist's steering of the velocity applies (a skid lets go of it).
-    pub grip: f32,
-    /// A velocity change given to the whole spider this step (a jump or a slam), world frame.
-    pub kick: Option<Vec3>,
+    /// How hard the legs may push sideways to reach the velocity, times the usual.
+    pub push: f32,
+    /// A leap: the speed upward the legs push the spider to while they still touch the ground.
+    pub leap: Option<f32>,
+    /// The front legs taken as arms.
+    pub arms: Option<Arms>,
+    /// Every leg held stiff where it stands (a skid on locked legs).
+    pub brace: bool,
+    /// The thruster's burn: a push on the hull itself, forward, as the acceleration it gives
+    /// the whole spider (metres a second each second). The one force that is not the legs'
+    /// (or the assist's): it is the jet on the hull's back, and the screen shows it burning.
+    pub thrust: f32,
 }
 
 impl Default for Command {
@@ -53,8 +82,11 @@ impl Default for Command {
             rise: 0.0,
             tilt: 0.0,
             strength: 1.0,
-            grip: 1.0,
-            kick: None,
+            push: 1.0,
+            leap: None,
+            arms: None,
+            brace: false,
+            thrust: 0.0,
         }
     }
 }
@@ -62,12 +94,32 @@ impl Default for Command {
 /// The legs' brain (see the module header).
 pub struct Controller {
     gait: Gait,
-    /// The assist's level now, 0 to 1 (the tuning's at the start; the window can change it).
+    /// The outside help's level now, 0 to 1 (the tuning's at the start; the window can change
+    /// it).
     pub assist: f32,
     feet_down: [bool; 6],
+    /// Which legs carried weight on the last step.
+    standing: [bool; 6],
     /// Where each boot is asked to be, world frame (for drawing a debug view).
     targets: [Vec3; 6],
     ground: f32,
+    /// Each foot's lift on the last step, to tell a foot coming down from one going up.
+    lifts: [f32; 6],
+    /// How far the centre of mass sits below the hull's centre, standing.
+    sag: f32,
+    /// The heading it keeps while it is not asked to turn.
+    heading: Option<f32>,
+    /// Where it came to rest, while it is asked to stand.
+    anchor: Option<Vec2>,
+    /// The push that makes up for the legs' drag, learned from the speed's shortfall.
+    learned: Vec2,
+    /// How long each leg has kept carrying after the gait lifted it, seconds (`step`, 3).
+    held: [f32; 6],
+    /// The force asked of the feet on the last step and what they could give (for tuning).
+    asked: Vec3,
+    given: Vec3,
+    /// The upward push each foot made on the last step, newtons (for the dust and the sound).
+    loads: [f32; 6],
 }
 
 fn heading(turn: Quat) -> f32 {
@@ -121,14 +173,39 @@ impl Controller {
             gait: Gait::new(leg_specs(t, rig), gait_spec(t), &pose),
             assist: t.assist.level,
             feet_down: [false; 6],
+            standing: [false; 6],
             targets: [Vec3::ZERO; 6],
             ground,
+            lifts: [0.0; 6],
+            sag: hull.at.z - Self::centre(world, rig).0.z,
+            heading: None,
+            anchor: None,
+            learned: Vec2::ZERO,
+            held: [0.0; 6],
+            asked: Vec3::ZERO,
+            given: Vec3::ZERO,
+            loads: [0.0; 6],
         }
     }
 
     /// Which feet touched something after the last step.
     pub fn feet_down(&self) -> [bool; 6] {
         self.feet_down
+    }
+
+    /// Which legs carried weight on the last step.
+    pub fn standing(&self) -> [bool; 6] {
+        self.standing
+    }
+
+    /// Each foot's upward push on the last step, newtons.
+    pub fn loads(&self) -> [f32; 6] {
+        self.loads
+    }
+
+    /// The force asked of the feet on the last step, and the sum of what they gave, newtons.
+    pub fn forces(&self) -> (Vec3, Vec3) {
+        (self.asked, self.given)
     }
 
     pub fn targets(&self) -> [Vec3; 6] {
@@ -144,6 +221,19 @@ impl Controller {
         &self.gait
     }
 
+    /// The whole spider's centre of mass and its velocity.
+    fn centre(world: &World, rig: &Rig) -> (Vec3, Vec3) {
+        let (mut at, mut going, mut mass) = (Vec3::ZERO, Vec3::ZERO, 0.0);
+        let bodies = std::iter::once(rig.hull).chain(rig.legs.iter().flat_map(|l| l.links));
+        for b in bodies {
+            let m = body_get_mass(world, b);
+            at += b3::g(body_get_world_center(world, b)) * m;
+            going += b3::g(body_get_linear_velocity(world, b)) * m;
+            mass += m;
+        }
+        (at / mass.max(1e-6), going / mass.max(1e-6))
+    }
+
     /// Steers the legs for the coming physics step of `dt` seconds (see the module header).
     pub fn step(&mut self, t: &Tuning, world: &mut World, rig: &Rig, cmd: &Command, dt: f32) {
         for i in 0..6 {
@@ -152,6 +242,19 @@ impl Controller {
         let hull = rig.hull_pose(world);
         let yaw = heading(hull.turn);
         let along = Vec2::from_angle(yaw).rotate(cmd.velocity);
+
+        // A standing foot that is not where the gait planted it (something stopped it short,
+        // or it slipped): the gait is told, so it steps on from where the foot really is.
+        for (i, foot) in self.gait.feet().iter().enumerate() {
+            if foot.lift > 0.0 || !self.standing[i] || !self.feet_down[i] {
+                continue;
+            }
+            let boot = rig.boot(world, t, i);
+            if (boot - foot.at).truncate().length() > t.balance.foot_slip {
+                let under = b3::down(world, boot + Vec3::Z * 1.5, 6.0).map_or(foot.at.z, |h| h.z);
+                self.gait.stand_at(i, Vec3::new(boot.x, boot.y, under));
+            }
+        }
 
         // 1. The gait, over the ground its planted feet stand on.
         let planted: Vec<f32> = self
@@ -179,62 +282,177 @@ impl Controller {
             };
             self.gait.update_on(dt, &pose, &ground);
         }
+        let feet = self.gait.feet();
 
-        // 2. Where the hull should be a moment from now.
-        let lead = t.drive.lead_time;
-        let want_at = Vec3::new(
-            hull.at.x + along.x * lead,
-            hull.at.y + along.y * lead,
-            self.ground + t.body.height + cmd.rise,
-        );
-        let want_turn =
-            Quat::from_rotation_z(yaw + cmd.yaw_rate * lead) * Quat::from_rotation_y(-cmd.tilt);
-
-        // 3. Every leg toward its foot, from there.
-        let inverse = want_turn.inverse();
-        for (i, foot) in self.gait.feet().iter().enumerate() {
-            let target = foot.at + Vec3::Z * t.leg.foot;
-            self.targets[i] = target;
-            let local = inverse * (target - want_at);
-            let angles = rig.legs[i].shape.solve(local);
-            rig.drive(world, i, angles, &t.servo, cmd.strength);
-        }
-
-        // A jump or a slam: the whole spider's velocity changes at once.
-        if let Some(kick) = cmd.kick {
-            let mut bodies = vec![rig.hull];
-            bodies.extend(rig.legs.iter().flat_map(|l| l.links));
-            for b in bodies {
-                let v = b3::g(body_get_linear_velocity(world, b));
-                body_set_linear_velocity(world, b, b3::v(v + kick));
-            }
-        }
-
-        // 4. The assist, while enough feet are down.
-        let down = self.feet_down.iter().filter(|d| **d).count();
-        if down < t.assist.min_feet || self.assist <= 0.0 {
-            return;
-        }
-        let s = self.assist;
-        let a = &t.assist;
+        // 2. What the whole spider needs.
+        let b = &t.balance;
         let m = rig.mass;
-        let v = b3::g(body_get_linear_velocity(world, rig.hull));
+        // The height and the velocity steered are the whole spider's (its centre of mass), not
+        // the hull's: the hull bobs against its legs as they swing, and that is not a fall.
+        let (centre, v) = Self::centre(world, rig);
         let w = b3::g(body_get_angular_velocity(world, rig.hull));
         let tau = std::f32::consts::TAU;
-        let wh = tau * a.height_hertz;
-        let up = wh * wh * (want_at.z - hull.at.z) - 2.0 * a.damping * wh * v.z
-            + a.weight_share * GRAVITY;
-        let flat = (along - v.truncate()) * a.speed_rate * cmd.grip;
-        let force = Vec3::new(flat.x, flat.y, up) * (s * m);
-        body_apply_force_to_center(world, rig.hull, b3::v(force), true);
-
-        let inertia = m * 0.6;
-        let wt = tau * a.tilt_hertz;
+        let centre_z = self.ground + t.body.height - self.sag + cmd.rise;
+        let want_turn = Quat::from_rotation_z(yaw) * Quat::from_rotation_y(-cmd.tilt);
+        let wh = tau * b.height_hertz;
+        let up = match cmd.leap {
+            Some(speed) => GRAVITY + b.leap_rate * (speed - v.z),
+            None => GRAVITY + wh * wh * (centre_z - centre.z) - 2.0 * b.damping * wh * v.z,
+        };
+        // What the legs' own drag holds back is learned and added: the error, summed.
+        let short = along - v.truncate();
+        self.learned = if along.length() < 0.05 {
+            Vec2::ZERO
+        } else {
+            (self.learned + short * (b.learn_rate * dt)).clamp_length_max(b.accel)
+        };
+        // Asked to stand, it holds the place where it came to rest.
+        let resting = along.length() < 0.05 && cmd.yaw_rate.abs() < 0.05 && cmd.leap.is_none();
+        if !resting {
+            self.anchor = None;
+        } else if self.anchor.is_none() && v.truncate().length() < b.rest_speed {
+            self.anchor = Some(centre.truncate());
+        }
+        let hold = self
+            .anchor
+            .map_or(Vec2::ZERO, |a| (a - centre.truncate()) * b.hold_rate);
+        let most = b.accel * cmd.push;
+        let flat = (short * b.speed_rate + self.learned + hold).clamp_length_max(most);
+        let force = Vec3::new(flat.x, flat.y, up.clamp(0.0, b.most_lift * GRAVITY)) * m;
+        let wt = tau * b.tilt_hertz;
         let tilt_err = (hull.turn * Vec3::Z).cross(want_turn * Vec3::Z);
-        let spin = Vec3::new(w.x, w.y, 0.0);
-        let level = wt * wt * Vec3::new(tilt_err.x, tilt_err.y, 0.0) - 2.0 * a.damping * wt * spin;
-        let yaw_fix = a.turn_rate * (cmd.yaw_rate - w.z);
-        let torque = (level + Vec3::Z * yaw_fix) * (s * inertia);
-        body_apply_torque(world, rig.hull, b3::v(torque), true);
+        let level = (wt * wt * Vec3::new(tilt_err.x, tilt_err.y, 0.0)
+            - 2.0 * b.damping * wt * Vec3::new(w.x, w.y, 0.0))
+            * b.inertia[0];
+        // Asked to go straight, it keeps the heading it had when the turning stopped.
+        if cmd.yaw_rate.abs() > 0.02 {
+            self.heading = None;
+        } else if self.heading.is_none() && w.z.abs() < b.rest_turn {
+            self.heading = Some(yaw);
+        }
+        let keep = self
+            .heading
+            .map_or(0.0, |h| crate::ik::wrap(h - yaw) * b.heading_rate);
+        let turn = (b.turn_rate * (cmd.yaw_rate - w.z) + keep) * b.inertia[1];
+        let wrench = Wrench {
+            force,
+            moment: level + Vec3::Z * turn,
+        };
+        // The outside help: its share of what is needed is pushed on the hull directly, and the
+        // legs are asked for the rest. Only while enough feet are down: it is no jetpack.
+        let down = self.feet_down.iter().filter(|d| **d).count();
+        let helped = down >= t.assist.min_feet && self.assist > 0.0;
+        let help = if helped { self.assist.min(1.0) } else { 0.0 };
+        let legs_share = Wrench {
+            force: wrench.force * (1.0 - help),
+            moment: wrench.moment * (1.0 - help),
+        };
+
+        // 3. Who stands, and each one's share.
+        let boots: Vec<Vec3> = (0..6).map(|i| rig.boot(world, t, i)).collect();
+        let arm = |i: usize| cmd.arms.is_some() && FRONT.contains(&i);
+        // A leg the gait has just lifted keeps carrying until enough of the legs coming down
+        // have landed (or a moment has passed), so the spider is never dropped between steps.
+        let ready = (0..6)
+            .filter(|&i| {
+                self.feet_down[i]
+                    && !arm(i)
+                    && (feet[i].lift == 0.0 || feet[i].lift < self.lifts[i])
+            })
+            .count();
+        let was = self.standing;
+        let mut carriers = Vec::new();
+        let mut late = [false; 6];
+        self.standing = [false; 6];
+        self.loads = [0.0; 6];
+        for i in 0..6 {
+            if !self.feet_down[i] || arm(i) || cmd.brace {
+                self.held[i] = 0.0;
+                continue;
+            }
+            // Planted, or coming down and already touching: it carries from the touch.
+            let coming_down = feet[i].lift < self.lifts[i];
+            if feet[i].lift == 0.0 || coming_down {
+                self.held[i] = 0.0;
+            } else if was[i] && ready < b.least_feet && self.held[i] < b.hold_time {
+                self.held[i] += dt;
+                late[i] = true;
+            } else {
+                // Lifting: it does not come back to carry until the gait plants it again.
+                self.held[i] = f32::INFINITY;
+                continue;
+            }
+            self.standing[i] = true;
+            carriers.push(i);
+        }
+        let stood: Vec<Foot> = carriers
+            .iter()
+            .map(|&i| Foot {
+                at: boots[i] - Vec3::Z * t.leg.foot - centre,
+                grip: t.leg.foot_friction * b.grip_share,
+                most: b.most_load * cmd.strength,
+            })
+            .collect();
+        let pushes = share_out(&stood, &legs_share);
+        self.asked = wrench.force;
+        self.given = pushes.iter().copied().sum();
+
+        // 4 and 5. Every leg: pushing, or turning toward its place.
+        let inverse = hull.turn.inverse();
+        for i in 0..6 {
+            let mut target = feet[i].at + Vec3::Z * t.leg.foot;
+            if arm(i) {
+                let side = if i == FRONT[0] { 1.0 } else { -1.0 };
+                let local = match cmd.arms {
+                    Some(Arms::Raised) => {
+                        Vec3::new(b.arm_raise[0], side * b.arm_raise[1], b.arm_raise[2])
+                    }
+                    _ => Vec3::new(b.arm_strike[0], side * b.arm_strike[1], b.arm_strike[2]),
+                };
+                target = hull.apply(local);
+            } else if cmd.brace {
+                target = hull.apply(rest_foot(t, i) + Vec3::Z * cmd.rise.min(0.0).abs());
+            } else if late[i] {
+                target = boots[i];
+            } else if feet[i].lift > 0.0 && self.feet_down[i] && !self.standing[i] {
+                // Lifting but not yet clear: straight up first, so the boot does not scrub
+                // forward along the ground and brake the spider.
+                target = boots[i] + Vec3::Z * t.gait.step_height;
+            } else if feet[i].lift == 0.0 && !self.feet_down[i] {
+                // Planted by the gait but not yet on anything: reach down for it.
+                target.z -= b.reach_down;
+            }
+            self.targets[i] = target;
+            let angles = rig.legs[i].shape.solve(inverse * (target - hull.at));
+            match carriers.iter().position(|&c| c == i) {
+                Some(k) => {
+                    self.loads[i] = pushes[k].z;
+                    let contact = boots[i] - Vec3::Z * t.leg.foot;
+                    rig.push(world, i, contact, pushes[k], &t.servo, cmd.strength);
+                    // Its motors also hold its joints, weakly, toward where the gait has the
+                    // foot: a spring and a damper that keep the standing legs in order.
+                    rig.drive(world, i, angles, &t.servo, b.stance_servo);
+                }
+                None => {
+                    // A foot coming down, or reaching for ground, lands softly: a stiff leg
+                    // would vault the hull over it.
+                    let landing = !arm(i)
+                        && !cmd.brace
+                        && (feet[i].lift < self.lifts[i] || feet[i].lift == 0.0);
+                    let soft = if landing { b.landing_servo } else { 1.0 };
+                    rig.drive(world, i, angles, &t.servo, cmd.strength * soft);
+                }
+            }
+            self.lifts[i] = feet[i].lift;
+        }
+
+        if helped {
+            body_apply_force_to_center(world, rig.hull, b3::v(wrench.force * help), true);
+            body_apply_torque(world, rig.hull, b3::v(wrench.moment * help), true);
+        }
+        if cmd.thrust != 0.0 {
+            let burn = Vec2::from_angle(yaw).extend(0.0) * (cmd.thrust * m);
+            body_apply_force_to_center(world, rig.hull, b3::v(burn), true);
+        }
     }
 }

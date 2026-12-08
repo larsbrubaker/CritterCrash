@@ -1,6 +1,7 @@
 //! spider-lab-native: the physics prototype (Docs/PROTO_PHYSICS.md) in a desktop window, with
 //! the phone controller served beside it (`spider_pad`): the window shows a QR code, and a phone
-//! on the same network that scans it becomes the two-stick controller.
+//! on the same network that scans it becomes the two-stick controller. The sticks come from the
+//! phone and the game's events (a trick, a hit, a smash, the goal) go back to it, to buzz and show.
 //!
 //! `spider-lab [lab.json] [--port n] [--screenshot out.png [--frames n] [--drive l r]]`
 //! - a tuning file to read instead of the built-in one;
@@ -10,6 +11,7 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::rc::Rc;
 
 use agg_gui::App;
 use agg_gui_shell::{Frame, RedrawPolicy, ShellConfig, ShellHost};
@@ -102,24 +104,30 @@ fn main() -> ExitCode {
             qr_size: 0,
             qr_dark: Vec::new(),
             read: Box::new(move || (sticks, true)),
+            // Held sticks are no phone: there is nothing to tell.
+            send: Box::new(|_| {}),
         })
     } else {
         match PadServer::start(o.port) {
             Ok(server) => {
                 println!("phone controller: {}", server.url());
                 let qr = server.qr();
+                // One server, read by the lab and written to by it; it stops when both let go.
+                let server = Rc::new(server);
+                let reader = Rc::clone(&server);
                 Some(PadLink {
                     url: server.url(),
                     qr_size: qr.size,
                     qr_dark: qr.dark,
                     read: Box::new(move || {
-                        let s = server.state();
+                        let s = reader.state();
                         let sticks = Sticks {
                             left: Vec2::from(s.left),
                             right: Vec2::from(s.right),
                         };
                         (sticks, s.connected)
                     }),
+                    send: Box::new(move |event| server.send(event)),
                 })
             }
             Err(why) => {

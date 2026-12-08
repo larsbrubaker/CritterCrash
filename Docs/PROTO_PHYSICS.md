@@ -1,55 +1,51 @@
 # Prototype: the physics spider
 
-A test, on the branch `proto/physics-spider` (in ObliterHex and in GFG-Engine), of a different
-ObliterHex: a physics puzzler with an anime look, where the spider really stands on six simulated
-legs and the world is made of objects it climbs, balances on, shoves and smashes. If we drop
-it, we delete the two branches and nothing of it is left on `main`. If we keep it, its general
-parts move into GFG-Engine (see "If we keep it").
+A test of a different ObliterHex: a physics game with an anime look, where the spider really
+stands on six simulated legs and the world is made of objects it smashes, crosses and jumps.
+It is on `main` (here and in GFG-Engine) and plays in a browser at `obliterhex.com/lab/`. It is
+still a prototype: what proves itself moves into GFG-Engine in general terms (see "If we keep
+it").
 
 ## 1. The feel we are testing
 
 - **The spider is a body on legs, not a sprite that slides.** Every leg is three rigid links on
-  motorised joints (Box3D, our `box3d-rust`). A foot that meets a crate pushes it; a foot that
-  meets a wall stalls and the wall pushes the spider back. The body is carried by its feet.
+  motorised joints (Box3D, our `box3d-rust`). The feet push on the ground and that push is what
+  holds the hull up and moves it. A foot that meets a crate kicks it.
 - **Two sticks, tank style** (like skateboarding games' two-stick tricks). Each stick is one
   side's legs. Both forward walks forward; both back walks back; one forward and one back
   turns on the spot. Sideways moves are poses and tricks (below).
 - **The spider always faces up the screen.** The world turns around it (Assault's camera), and
-  the camera pulls back as it speeds up to show more of what is coming. It closes in when the
-  spider slows down for careful work.
-- **Puzzle rooms built of objects.** Balance boards, rope bridges, crate stacks to break through,
-  heavy blocks to shove, seesaws, ramps and gaps. There is no flat endless plane.
-- **One anime look for everything.** Cel shading (two or three flat bands of light), a dark
-  outline around every shape, saturated flat colours, and the spider's own face (below).
+  the camera pulls back as it speeds up to show more of what is coming.
+- **A course built of objects.** Crates and a brick wall to smash, a rope bridge, rollers that
+  come at you, a seesaw, a ramp, a jump, and a goal with a clock.
+- **One anime look for everything.** Cel shading (flat bands of light), a dark outline around
+  every shape, saturated flat colours, and the spider's own face.
 
 ## 2. Our spider: its own silhouette
 
-Not a copy of any film or show's walker. It is a **hex nut with a face**:
+Not a copy of any film or show's walker. It is a **hex nut with a face** (`spider.rs`):
 
-- **Body**: a flat hexagonal hull, a little wider than it is long, with bevelled top edges and a
-  raised hatch. It reads as a hexagon from the play camera's top-down view, which ties it to
-  the name.
-- **Face**: on the front face of the hexagon sits one wide visor "eye". It is a cyan slit whose
-  shape is the spider's mood: round when idle, narrowed to a line when rushing, an arc (^)
-  after a smash, X when wrecked. This is where the anime character comes from.
-- **Legs**: six, one from each corner of the hexagon, each with a high knee and a round boot of
-  a foot (good for the anime look, and a sphere is the friendliest foot for physics). The legs
-  splay all round, so the silhouette is a star, unlike the four-legged walkers in the
-  references.
-- **Colours**: white armour plates, cyan glow lines and visor (cyan means "you" across our
-  games), coral trim (coral means "a friend": a friend's spider swaps the two), dark grey joints.
-- Upgrades later swap parts visibly: a heavier hull, longer legs, spiked boots, a ram.
-
-Enemies get their own shapes, each readable at a glance: they come after this test. The test's
-opponents are objects.
+- **Body**: a white hexagonal hull on a coral trim band and a dark belly, a pale deck, an engine
+  dome between two raked fins, a thruster on its back that burns with speed and flares in a
+  dash, and an aerial that leans back as it runs.
+- **Face**: a dark visor on the deck's front with two cyan eyes whose shape is its mood: round
+  when calm, narrowed when rushing or striking, wide in the air, arcs (^ ^) after a smash or at
+  the goal, crosses after a hard knock. They blink.
+- **Legs**: six, one from each corner, each with a coral shoulder and knee, white armour and a
+  round coral boot (a sphere is the friendliest foot for physics).
+- **Colours**: white armour, cyan glow and eyes (cyan means "you" across our games), coral trim
+  (coral means "a friend": a friend's spider swaps the two), dark joints.
 
 ## 3. Controls
 
-| Input | Two sticks on the phone (landscape) | Desktop keys |
-|---|---|---|
-| Left legs drive | Left stick up/down | W / S |
-| Right legs drive | Right stick up/down | I / K (or Up / Down) |
-| Sticks apart / together | Left stick left with right stick right / both inward | A + L / D + J |
+| Input | Touch screen (landscape) | Phone as controller | Desktop keys |
+|---|---|---|---|
+| Left legs drive | Left thumb up/down | Left stick | W / S |
+| Right legs drive | Right thumb up/down | Right stick | I / K (or Up / Down) |
+| Sticks apart / together | Thumbs outward / inward | the same | A + L / D + J |
+| Start again | AGAIN, top corner | | R |
+
+On a touch screen a stick appears under each thumb wherever it lands on its half of the screen.
 
 Stick sums: **drive** = (left y + right y) / 2, **turn** = (left y − right y) / 2, **spread** =
 (right x − left x) / 2 (apart is positive), **crab** = (left x + right x) / 2 (both to one side
@@ -59,82 +55,128 @@ walks sideways).
 |---|---|---|
 | Walk / turn / crab | as above | Steps on the gait, at a speed set by how far the sticks go |
 | Gear up | Hold both sticks fully forward | Speed builds the longer you hold; the steps quicken |
-| Dash | Double-tap both forward | A burst of speed for half a second |
-| Slide stop | From speed, snap both sticks back | The body drops, the feet drag, it skids to a stop |
-| Rear up | Hold the sticks apart | Front legs lift, the body tilts back to face the obstacle |
-| Slam | Rear up, then snap both forward | The front comes down hard: breaks what it lands on |
-| Jump | Pull the sticks apart sharply and let go | All six legs straighten at once |
+| Dash | Double-tap both forward | A pounce: the legs throw it forward and the thruster burns |
+| Slide stop | From speed, snap both sticks back | The legs lock and it skids to a stop |
+| Rear up | Hold the sticks apart | The front legs lift as arms and the body tilts back |
+| Slam | Rear up, then snap both forward | The arms strike down ahead of it |
+| Jump | Pull the sticks apart sharply and let go | All six legs push off at once |
 | Hunker | Hold the sticks together | The body sinks low and wide: harder to push over |
-| Spin | Snap one stick forward and the other back | A fast half turn on the spot that sweeps the legs |
+| Spin | Snap one stick forward and the other back | A fast turn on the spot that sweeps the legs |
 
-Combos read the sticks' last half second, like a fighting game's motion inputs, so the list can
-grow from data.
+Tricks are read from the sticks' last moments, like a fighting game's motion inputs (`moves.rs`).
 
-**Phone as the controller.** On the desktop, the game shows a QR code. Scanning it opens a
-controller page on the phone (landscape, two thumb sticks, one each side). The page streams
-both sticks to the game about 60 times a second. In this local test the desktop game serves that
-page itself over the home network. Later the platform relays the phone through
-greatfriendsgames.com, so it works anywhere.
+**Phone as the controller.** The game shows a QR code. Scanning it opens a controller page on
+the phone (landscape, two thumb sticks). The page streams both sticks to the game about 60
+times a second, and the game tells the phone what happens (a trick, a hit, a smash, the goal) so
+it can buzz and flash. The desktop window serves the page over the home network; in a browser
+the site relays it (section 10).
 
 ## 4. How the spider moves (the simulation)
 
 Box3D runs at 60 steps a second (4 sub-steps), z up, deterministic (`box3d-rust` is bit-exact
-with the C reference, so a room can be replayed and checked).
+with the C reference, and the lab's tests check that the same sticks give the same run).
 
-- **Rig**: the hull is one body. Each leg is coxa (a yaw joint at the hull), femur (a pitch joint)
-  and tibia (a pitch joint at the knee) with a sphere foot. Joint limits keep the legs from
-  folding wrong.
-- **Feet are planned by our existing gait** (`gfg_anim::Gait`, the one that keeps legs from
-  ever crossing). It is fed the hull's real position and heading each step, and a ray cast
-  down into the world tells it the ground under each foothold, so feet land on crates, boards
-  and planks.
-- **Joints are servos**: inverse kinematics turns each foot target into three joint angles; each
-  joint's motor turns toward its angle at up to its torque limit. A blocked leg stalls instead
-  of passing through; a light object is pushed aside.
-- **Balance assist** (0 to 1, tunable live): a spring that holds the hull's height and level and
-  steers it toward the sticks' velocity, only while three or more feet are down. At 0 the legs
-  do everything. The test starts in between and finds the value that feels best.
-- **Tricks** are short changes to the targets: higher or lower body, a tilt, a bigger push,
-  stronger motors for a moment.
+- **Rig** (`rig.rs`): the hull is one body. Each leg is coxa (a yaw joint at the hull), femur (a
+  pitch joint) and tibia (a pitch joint at the knee) with a sphere boot. Joint limits keep the
+  legs from folding wrong.
+- **Feet are planned by our gait** (`gfg_anim::Gait`, the one that keeps legs from ever
+  crossing). It is fed the hull's real position and heading each step, and a ray cast down
+  tells it the ground under each foothold. A foot that was stopped short of its place, or
+  slipped, is reported back (`Gait::stand_at`) so the gait steps on from where it really is.
+- **Standing legs push; they are not posed** (`controller.rs`, `share.rs`). Each step the
+  controller works out the force and turning force the whole spider needs: to hold its centre
+  of mass at its height, stay level, reach the sticks' velocity and turn rate, and stay put
+  when asked to. It shares that among the feet that stand (the ground only pushes up, a foot
+  grips no harder than its load allows) and each leg's three motors push their joints with
+  exactly the torques that make its foot press the ground that hard.
+- **Legs in the air are servos**: inverse kinematics (`ik.rs`) turns the foot's target into
+  three joint angles and the motors turn toward them. They land softly, and a leg the gait
+  lifts keeps carrying until enough of the others are down, so the hull is never dropped
+  between steps.
+- **Assist** (0 to 1, `[` and `]` in the window): the share of that same force pushed on the
+  hull directly instead of through the legs, only while two or more feet are down. At 0 the
+  legs do everything and the walk is rougher. It ships at 0.25.
+- **The thruster** is the one other outside force: a short forward burn in a dash, drawn as
+  the flame on the hull's back.
+- **Tricks** change what the legs are asked for a moment: a leap (push off to a speed upward),
+  the front legs taken as arms, every leg braced, stronger motors.
 
-**Learned motion later.** Robots in the real world learn to walk this way with reinforcement
-learning (NVIDIA's Isaac Lab, the successor to Isaac Gym, or MuJoCo). If the servo walker feels
-stiff, the next step is to train a small policy that sets the joint targets. We would train it in
-our own Box3D world, headless and many times faster than real time, so what it learns is what
-the game runs. That is a separate project after this test.
+Three small programs check it without a window: `cargo run -p spider-lab --example probe`
+(every move on a bare floor, as numbers), `--example trace` (the forces step by step) and
+`--example course` (a simple driver that runs the whole course and prints how it went).
+
+**Learned motion later.** Robots in the real world learn to walk with reinforcement learning
+(NVIDIA's Isaac Lab, or MuJoCo). If we want moves this controller cannot do, the next step is to
+train a small policy that sets the joint targets, in our own Box3D world, headless and many
+times faster than real time, so what it learns is what the game runs.
 
 ## 5. Camera
 
 - The camera sits behind and above the spider and turns with it, smoothed, so the spider faces
   up the screen and the world turns.
-- Its distance grows with speed (dash and gear-up pull back), and it closes in when slow.
+- Its distance grows with speed, and it shakes a little with blows and smashes.
 
-## 6. The test room
+## 6. The course
 
-One room that tries every idea: a start pad; a field of light crates to scatter; a wall of
-stacked blocks to break through with a dash or a slam; a heavy block that stalls the legs and
-pushes back; a balance board on a pivot; a rope bridge of hinged planks over a gap; a ramp up to
-a ledge and a drop off it; a seesaw.
+Floating islands in the sky, left to right (`room.rs`); fall off and you are back at the last
+checkpoint:
+
+1. **Start island and walkway**: a field of crates to kick through, then a brick wall across
+   the way. A dash goes through it.
+2. **Rope bridge**: hinged planks over the first gap. It sags and sways under the spider.
+3. **Second island**: three rollers (`Enemy`) that roll at the spider. Each gets one knock:
+   it pops when it reaches the hull, when struck hard, or when it falls off.
+4. **Seesaw**: a board on a post over the second gap. Its near end rests down; walk past the
+   hinge and it tips over to the far side.
+5. **Third island**: a pyramid of crates, a ramp up to a ledge, and a jump across a gap.
+6. **Goal island**: two more rollers and the goal ring. The clock stops there.
+
+Crates and bricks count as smashed when knocked from their place, and burst a moment later, so
+rubble never blocks the way. Dust under the feet, shards, sparks, speed lines and the camera's
+shake are in `effects.rs`, `look.rs` and `hud.rs`. The screen shows the clock, what was smashed
+and popped, the falls, the trick's name as it starts, and the run's result at the goal.
 
 ## 7. What we decide after playing it
 
 1. Does standing on real legs feel good, or fiddly? What assist value feels right?
-2. Are two tank sticks fun on a phone, and is the phone-as-controller worth the setup?
+2. Are two tank sticks fun on a phone, on the screen itself and with the phone as a controller?
 3. Do combos read, or should tricks be buttons?
 4. Does the anime look hold up on a small screen?
 
 ## 8. If we keep it
 
-- Its general parts move to GFG-Engine: a physics walker (servo legs on Box3D, fed by
-  `gfg_anim::Gait`), a two-stick and combo reader in `gfg-drive`, cel shading and outlines in
-  `gfg-scene`, and the phone pad link (relayed by the platform rather than served by the
-  desktop).
-- `Docs/PLAN.md` and `Docs/HEXAPOD.md` are rewritten for the puzzler. The M1 swarm fight is
-  either kept as a mode or dropped.
+- Its general parts move to GFG-Engine: a physics walker (legs that push, on Box3D, fed by
+  `gfg_anim::Gait`), a two-stick and combo reader in `gfg-drive`, the effects, and the phone
+  pad link. The cel shading and `Gait::stand_at` are already there.
+- `Docs/PLAN.md` and `Docs/HEXAPOD.md` are rewritten for it. The M1 swarm fight is either kept
+  as a mode or dropped.
 
 ## 9. Where it lives
 
-- `crates/spider-lab`: the prototype as one crate (world, rig, controller, combos, camera, room,
-  HUD), so dropping it is one folder.
+- `crates/spider-lab`: the prototype (world, rig, controller, tricks, camera, course, look,
+  HUD), every number in `lab.json`.
 - `crates/spider-lab-native`: its desktop window, which also serves the phone controller page.
-- The cel shading and outlines are a branch of `gfg-scene`, because they are rendering.
+- `crates/spider-lab-web`: its page in a browser. `crates/spider-pad`: the phone link.
+
+## 10. On the web
+
+The lab also runs in a browser, at `obliterhex.com/lab/`, with a phone as its controller from
+anywhere, not only the home network.
+
+- `crates/spider-lab-web` is the lab's browser shell (a wasm build, like `obliterhex-web`).
+  `web/build.sh lab` builds it into `web/lab/pkg`, beside `web/lab/index.html`.
+- A game in a browser cannot serve the controller page, so the site relays: the game makes a
+  room code (eight characters from the browser's cryptographic random numbers, kept for the
+  life of the tab), opens `wss://obliterhex.com/pad/ws/<room>?role=host`, and shows a QR code of
+  `https://obliterhex.com/lab/pad/?r=<room>`. The phone's page opens the same room with
+  `?role=pad`. The relay is `web/worker/relay.mjs`, a Cloudflare Worker with one Durable Object
+  per room; its header has the whole protocol and `web/worker/rules.mjs` its limits.
+- The controller page is one file, `web/lab/pad/index.html`, for both ways in: the desktop game
+  (`spider-pad`) serves the same file over the home network, and the page picks the relay when
+  its address has a room and the desktop's `/ws` when it has none.
+- The game tells the phone what happens (`trick:SLAM`, `hit:0.42`, `smash`, `goal`), and the
+  phone buzzes a pattern for each and shows it. iOS Safari cannot vibrate, so there the screen
+  glows instead.
+- To try it on this machine: `web/build.sh lab`, then `npx wrangler@4 dev --ip 0.0.0.0` in
+  `web/`, and open `http://<this computer's address>:8787/lab/`. `web/test-relay.sh` tests the
+  relay the same way, with a game and phones made of Node sockets.

@@ -3074,6 +3074,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "spider-lab-web"
+version = "0.1.0"
+dependencies = [
+ "agg-gui",
+ "agg-gui-web-shell",
+ "agg-gui-wgpu",
+ "glam",
+ "spider-lab",
+ "spider-pad",
+ "wasm-bindgen",
+ "web-sys",
+ "web-time",
+]
+
+[[package]]
 name = "spider-pad"
 version = "0.1.0"
 dependencies = [

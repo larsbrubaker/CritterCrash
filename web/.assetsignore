@@ -1,6 +1,9 @@
-# Files in web/ that are not part of the game (wrangler.toml's assets directory is this folder).
+# Files in web/ that are not part of the site (wrangler.toml's assets directory is this folder).
 build.sh
 deploy.sh
+test-relay.sh
 wrangler.toml
 .assetsignore
 .wrangler
+worker
+node_modules

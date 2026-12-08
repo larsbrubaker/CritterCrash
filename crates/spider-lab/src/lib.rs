@@ -1,29 +1,37 @@
 //! spider-lab: the physics prototype (Docs/PROTO_PHYSICS.md). A six-legged spider stands on
-//! servo-driven legs in a Box3D world of objects, steered tank style with two sticks, seen by a
-//! camera that turns with it. Throwaway by design: it lives only on the branch
-//! `proto/physics-spider`, in this one crate (and its window, `spider-lab-native`).
+//! servo-driven legs in a Box3D world, steered tank style with two sticks, and runs a short
+//! course of things to smash, cross and jump. Its desktop window is `spider-lab-native`; its
+//! page in a browser is `spider-lab-web` (`/lab/` on the site). A prototype: what proves itself
+//! here moves into the shared engine in general terms.
 //!
 //! - `tuning`: every number, read from `lab.json`.
 //! - `b3`: the one place it meets Box3D (glam to Box3D, body builders, the ground probe).
 //! - `ik`: a leg's joints from where its foot should be, and back.
 //! - `rig`: the spider's bodies and servo joints in the world.
-//! - `controller`: what makes the rig walk: the gait, the leg servos and the balance assist.
+//! - `controller`: what makes the rig walk: the gait, and the legs' joints pushing the ground.
+//! - `share`: the push each standing foot makes, from what the whole spider needs.
 //! - `moves`: two sticks to a command for the legs, and the tricks read from them.
-//! - `room`: the test room.
+//! - `room`: the course: islands, things to break, a bridge, rollers, a seesaw, the goal.
+//! - `effects`: dust, shards and sparks, for the eye.
 //! - `camera`: the camera that turns with the spider and pulls back with speed.
-//! - `lab`: the whole of it, run in fixed steps.
-//! - `look`: the frame's scene, in the cel style.
-//! - `view`: the window's widget: the scene, the HUD and the desktop keys.
+//! - `lab`: the whole of it, run in fixed steps, and the run from the start to the goal.
+//! - `look`: the frame's scene, in the cel style; `spider`: the spider in it, and its face.
+//! - `view`: the window's widget: the scene, the player's hands (thumbs, a phone, keys);
+//!   `hud`: what is drawn over the scene.
 
 pub mod b3;
 pub mod camera;
 pub mod controller;
+pub mod effects;
+pub mod hud;
 pub mod ik;
 pub mod lab;
 pub mod look;
 pub mod moves;
 pub mod rig;
 pub mod room;
+pub mod share;
+pub mod spider;
 pub mod tuning;
 pub mod view;
 

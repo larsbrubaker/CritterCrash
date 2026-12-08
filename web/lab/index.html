@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!-- The spider lab (Docs/PROTO_PHYSICS.md) in the browser: one canvas filling the screen, which
+     crates/spider-lab-web (built into ./pkg by web/build.sh) draws the physics prototype into.
+     Input and resizing are the Rust side's; the page only loads the wasm, and keeps the
+     browser's own touch gestures (scrolling, zooming, the long-press menu) off the canvas. The
+     game shows a QR code; the phone that scans it opens ./pad/ and becomes the two-stick
+     controller, through the site's relay (web/worker/relay.mjs). Made for a wide window. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e1f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>ObliterHex Spider Lab</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0a0e1f; overflow: hidden; overscroll-behavior: none; }
+  #game {
+    display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  #status {
+    position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none;
+    color: #38e8ff; font: 600 16px system-ui, sans-serif; letter-spacing: 0.08em;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<div id="status">SPIDER LAB</div>
+<script type="module">
+  import init from './pkg/spider_lab_web.js';
+  const status = document.getElementById('status');
+  try {
+    await init();
+    status.remove();
+    document.getElementById('game').focus();
+  } catch (error) {
+    status.textContent = 'The lab could not start: ' + error;
+  }
+</script>
+</body>
+</html>

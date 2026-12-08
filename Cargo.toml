@@ -16,10 +16,12 @@ members = [
     "crates/obliterhex",
     "crates/obliterhex-web",
     "crates/obliterhex-native",
-    # The physics prototype (Docs/PROTO_PHYSICS.md), on the branch proto/physics-spider only.
+    # The physics prototype (Docs/PROTO_PHYSICS.md): the spider lab, its window, its page in a
+    # browser, and the phone link.
     "crates/spider-lab",
     "crates/spider-pad",
     "crates/spider-lab-native",
+    "crates/spider-lab-web",
 ]
 exclude = ["libs", "GFG-Engine", "agg-gui", "agg-rust", "tess2-rust", "box3d-rust"]
 
@@ -54,6 +56,9 @@ glam = { version = "0.30", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 wasm-bindgen = "0.2"
+# MIT OR Apache-2.0: the browser's own APIs (the spider lab's WebSocket to the pad relay). Each
+# crate names the features it uses.
+web-sys = "0.3"
 web-time = "1"
 
 # Members get an opt-level too: agg-gui's and wgpu's generic code is compiled into the calling
@@ -80,6 +85,13 @@ strip = "symbols"
 opt-level = 3
 
 [profile.wasm-release.package.gfg-scene]
+opt-level = 3
+
+# The spider lab's hot path is its physics: every frame steps Box3D and solves the legs.
+[profile.wasm-release.package.spider-lab]
+opt-level = 3
+
+[profile.wasm-release.package.box3d-rust]
 opt-level = 3
 
 # Our libraries, from libs/ rather than crates.io (see the header).

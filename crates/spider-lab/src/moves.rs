@@ -15,9 +15,9 @@
 //! | Hunker | held together |
 //! | Spin | one snapped forward and the other back |
 
-use glam::{Vec2, Vec3};
+use glam::Vec2;
 
-use crate::controller::Command;
+use crate::controller::{Arms, Command};
 use crate::tuning::Tuning;
 
 /// The two sticks, each -1..1: x right, y forward.
@@ -108,9 +108,12 @@ pub struct Moves {
     last_forward_snap: Option<f32>,
     /// When the sticks went apart, while they stay apart.
     apart_since: Option<f32>,
-    /// The trick running and when it ends; a spin's direction.
+    /// The trick running and when it ends; when it started; a spin's direction.
     active: Option<(Trick, f32)>,
+    began: f32,
     spin_sign: f32,
+    /// Whether the last step was hunkering, so a held hunker is named once.
+    hunkering: bool,
     /// When rearing last ended (a slam may follow within a window).
     reared_until: f32,
 }
@@ -148,6 +151,7 @@ impl Moves {
         let mut started = None;
         let mut begin = |me: &mut Moves, trick: Trick, length: f32| {
             me.active = Some((trick, now + length));
+            me.began = now;
             started = Some(trick);
         };
 
@@ -204,9 +208,15 @@ impl Moves {
                 self.reared_until = now;
             }
         }
-        if spread < -m.full && self.active.is_none() {
+        // Held together: it hunkers for as long as they are held, and is named once.
+        let hunker = spread < -m.full
+            && (self.active.is_none() || matches!(self.active, Some((Trick::Hunker, _))));
+        if hunker && self.hunkering {
+            self.active = Some((Trick::Hunker, now + dt));
+        } else if hunker {
             begin(self, Trick::Hunker, dt);
         }
+        self.hunkering = hunker;
 
         // The plain walk, then the trick on top.
         let top = d.walk_speed + self.gear * (m.gear_speed - d.walk_speed);
@@ -216,37 +226,47 @@ impl Moves {
             ..Command::default()
         };
         if let Some((trick, _)) = self.active {
-            let first = started == Some(trick);
             match trick {
                 Trick::Dash => {
+                    // A pounce: the legs throw the spider forward and a little up while the
+                    // thruster burns, and it lands running.
                     c.velocity.x = m.dash_speed;
                     c.strength = m.boost;
+                    c.push = m.dash_push;
+                    if now - self.began <= m.jump_push {
+                        c.leap = Some(m.dash_hop);
+                    }
+                    if now - self.began <= m.dash_burn {
+                        c.thrust = m.dash_thrust;
+                    }
                 }
                 Trick::Slide => {
                     c.velocity = Vec2::ZERO;
                     c.yaw_rate = 0.0;
                     c.rise = -m.slide_drop;
-                    c.grip = 0.15;
+                    c.brace = true;
+                    c.strength = m.boost;
                 }
                 Trick::Rear => {
                     c.tilt = m.rear_tilt.to_radians();
                     c.rise = m.rear_rise;
                     c.strength = m.boost;
                     c.velocity *= 0.3;
+                    c.arms = Some(Arms::Raised);
                 }
                 Trick::Slam => {
-                    c.tilt = -0.15;
-                    c.rise = -0.15;
+                    c.tilt = -0.12;
+                    c.rise = -0.1;
                     c.strength = m.boost;
-                    if first {
-                        c.kick = Some(Vec3::new(0.0, 0.0, -m.slam_speed));
-                    }
+                    c.velocity *= 0.3;
+                    c.arms = Some(Arms::Strike);
                 }
                 Trick::Jump => {
-                    c.rise = 0.4;
                     c.strength = m.boost;
-                    if first {
-                        c.kick = Some(Vec3::new(0.0, 0.0, m.jump_speed));
+                    if now - self.began <= m.jump_push {
+                        c.leap = Some(m.jump_speed);
+                    } else {
+                        c.rise = 0.2;
                     }
                 }
                 Trick::Hunker => {
@@ -258,6 +278,7 @@ impl Moves {
                     c.yaw_rate = self.spin_sign * m.spin_rate.to_radians();
                     c.velocity = Vec2::ZERO;
                     c.strength = m.boost;
+                    c.push = m.boost;
                 }
             }
         }

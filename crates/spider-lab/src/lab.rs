@@ -1,10 +1,16 @@
-//! `Lab`: the whole prototype's state: the Box3D world with the room and the spider in it, the
-//! spider's brain (`Controller`), the trick reader (`Moves`) and the camera. `advance` runs it
-//! for a frame of any length in fixed physics steps of 1/60 s (4 sub-steps each), so the same
-//! sticks give the same walk on any machine's frame rate. `reset` puts the spider back on the
-//! pad and rebuilds the room.
+//! `Lab`: the whole prototype's state: the Box3D world with the course and the spider in it, the
+//! spider's brain (`Controller`), the trick reader (`Moves`), the camera, and the run: the clock
+//! from the first push of a stick to the goal, the checkpoint a fallen spider comes back to,
+//! what it has smashed and popped. `advance` runs it for a frame of any length in fixed physics
+//! steps of 1/60 s (4 sub-steps each), so the same sticks give the same walk on any machine's
+//! frame rate. `reset` starts the course again.
+//!
+//! What happens on a step is told two ways: to the eye (`effects`, the camera's `shake`) and to
+//! the phone (`take_messages`: the strings `view::PadLink::send` carries, for it to buzz).
 
-use box3d_rust::body::body_get_linear_velocity;
+use box3d_rust::body::{
+    body_apply_force_to_center, body_get_linear_velocity, body_get_mass, destroy_body,
+};
 use box3d_rust::types::default_world_def;
 use box3d_rust::world::World;
 use glam::Vec3;
@@ -12,9 +18,10 @@ use glam::Vec3;
 use crate::b3;
 use crate::camera::Follow;
 use crate::controller::Controller;
+use crate::effects::Effects;
 use crate::moves::{Moves, Sticks, Trick};
-use crate::rig::Rig;
-use crate::room::Room;
+use crate::rig::{Pose, Rig};
+use crate::room::{colors, Kind, Room};
 use crate::tuning::Tuning;
 
 /// Seconds of one physics step.
@@ -22,6 +29,21 @@ pub const STEP: f32 = 1.0 / 60.0;
 const SUB_STEPS: i32 = 4;
 /// The most steps one frame runs, so a stall does not spiral.
 const MOST_STEPS: u32 = 8;
+
+/// How the run stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Run {
+    /// Seconds since the first push of a stick; it stops at the goal.
+    pub clock: f32,
+    pub started: bool,
+    /// The clock when the goal was reached.
+    pub finished: Option<f32>,
+    /// The last checkpoint passed (an index into `Room::checkpoints`).
+    pub checkpoint: usize,
+    pub smashed: u32,
+    pub popped: u32,
+    pub falls: u32,
+}
 
 pub struct Lab {
     pub tuning: Tuning,
@@ -31,12 +53,26 @@ pub struct Lab {
     pub controller: Controller,
     pub moves: Moves,
     pub follow: Follow,
+    pub effects: Effects,
+    pub run: Run,
     owed: f32,
     time: f32,
     /// The last trick and when it started.
     last_trick: Option<(Trick, f32)>,
+    /// The thruster's burn this step, 0 to 1 of a dash's.
+    burn: f32,
+    /// The last notice for the screen (a checkpoint, a fall) and when.
+    notice: Option<(&'static str, f32)>,
     /// The sticks this frame, for the screen to show.
     sticks: Sticks,
+    /// How hard the camera shakes now, 0 to 1.
+    shake: f32,
+    /// The hull's velocity and which legs stood after the last step, to see blows and
+    /// footfalls.
+    hull_velocity: Vec3,
+    stood: [bool; 6],
+    messages: Vec<String>,
+    build: fn(&mut World) -> Room,
 }
 
 /// A fresh world: z up.
@@ -47,9 +83,19 @@ fn new_world() -> World {
 }
 
 impl Lab {
+    /// The spider at the start of the course.
     pub fn new(tuning: Tuning) -> Lab {
+        Lab::in_room(tuning, Room::build)
+    }
+
+    /// The spider on bare ground, for measuring the walk.
+    pub fn bare(tuning: Tuning) -> Lab {
+        Lab::in_room(tuning, Room::bare)
+    }
+
+    fn in_room(tuning: Tuning, build: fn(&mut World) -> Room) -> Lab {
         let mut world = new_world();
-        let room = Room::build(&mut world);
+        let room = build(&mut world);
         let rig = Rig::build(&mut world, &tuning, Vec3::ZERO, 0.0);
         let controller = Controller::new(&tuning, &world, &rig);
         let follow = Follow::new(&tuning.camera, 0.0);
@@ -61,46 +107,226 @@ impl Lab {
             controller,
             moves: Moves::new(),
             follow,
+            effects: Effects::default(),
+            run: Run::default(),
             owed: 0.0,
             time: 0.0,
             last_trick: None,
+            burn: 0.0,
+            notice: None,
             sticks: Sticks::default(),
+            shake: 0.0,
+            hull_velocity: Vec3::ZERO,
+            stood: [false; 6],
+            messages: Vec::new(),
+            build,
         }
     }
 
-    /// Back to the start, keeping the tuning and the assist's level.
+    /// The course from the start, keeping the tuning and the assist's level.
     pub fn reset(&mut self) {
         let assist = self.controller.assist;
-        *self = Lab::new(self.tuning.clone());
+        *self = Lab::in_room(self.tuning.clone(), self.build);
         self.controller.assist = assist;
+    }
+
+    /// Moves the spider to checkpoint `index` (the last one if there are fewer), for practising
+    /// one stretch of the course.
+    pub fn start_at(&mut self, index: usize) {
+        self.run.checkpoint = index.min(self.room.checkpoints.len() - 1);
+        self.respawn();
+    }
+
+    /// Puts the spider back on its feet at the last checkpoint, the course as it is.
+    fn respawn(&mut self) {
+        let assist = self.controller.assist;
+        let at = self.room.checkpoints[self.run.checkpoint];
+        self.rig.remove(&mut self.world);
+        self.rig = Rig::build(&mut self.world, &self.tuning, at, 0.0);
+        self.controller = Controller::new(&self.tuning, &self.world, &self.rig);
+        self.controller.assist = assist;
+        self.moves = Moves::new();
+        self.follow = Follow::new(&self.tuning.camera, 0.0);
+        self.hull_velocity = Vec3::ZERO;
+        self.stood = [false; 6];
     }
 
     /// Runs the lab on by `dt` seconds with the sticks held as `sticks`.
     pub fn advance(&mut self, dt: f32, sticks: Sticks) {
         self.sticks = sticks;
-        self.owed = (self.owed + dt.clamp(0.0, 0.25)).min(STEP * MOST_STEPS as f32);
+        let dt = dt.clamp(0.0, 0.25);
+        self.owed = (self.owed + dt).min(STEP * MOST_STEPS as f32);
         while self.owed >= STEP {
             self.owed -= STEP;
             self.step(sticks);
         }
+        self.effects.update(dt);
+        self.shake *= (-6.0 * dt).exp();
     }
 
     /// One physics step.
     pub fn step(&mut self, sticks: Sticks) {
         self.time += STEP;
+        let pushing = sticks.left.length() + sticks.right.length() > 0.2;
+        self.run.started |= pushing;
+        if self.run.started && self.run.finished.is_none() {
+            self.run.clock += STEP;
+        }
         let speed = self.forward_speed();
         let (cmd, started) = self.moves.read(sticks, STEP, speed, &self.tuning);
         if let Some(t) = started {
             self.last_trick = Some((t, self.time));
+            self.messages.push(format!("trick:{}", t.name()));
         }
+        self.burn = (cmd.thrust / self.tuning.moves.dash_thrust.max(1e-3)).clamp(0.0, 1.0);
         self.controller
             .step(&self.tuning, &mut self.world, &self.rig, &cmd, STEP);
+        self.rollers();
         self.world.step(STEP, SUB_STEPS);
+
         let hull = self.rig.hull_pose(&self.world);
         let f = hull.turn * Vec3::X;
         let yaw = f.y.atan2(f.x);
         self.follow
             .update(&self.tuning.camera, STEP, yaw, self.forward_speed());
+        self.notice_blows(&hull, started);
+        self.notice_course(&hull);
+    }
+
+    /// The rollers: each comes at the spider while it is near, and pops when struck hard or
+    /// when it falls off the course.
+    fn rollers(&mut self) {
+        let hull = self.rig.hull_pose(&self.world);
+        let r = &self.tuning.rollers;
+        let mut popped = Vec::new();
+        for e in self.room.enemies.iter_mut().filter(|e| e.alive) {
+            let p = Pose::of(&self.world, e.body);
+            let v = b3::g(body_get_linear_velocity(&self.world, e.body));
+            let struck = (v - e.velocity).length() > r.pop_blow;
+            e.velocity = v;
+            // It bursts on the spider too: one knock each, never a shoving match.
+            let reach = self.tuning.body.radius + e.radius + r.touch;
+            let touched = (p.at - hull.at).length() < reach;
+            if struck || touched || p.at.z < self.room.floor {
+                e.alive = false;
+                destroy_body(&mut self.world, e.body);
+                popped.push(p.at);
+                continue;
+            }
+            let to = (hull.at - p.at).truncate();
+            let near = to.length() < r.sight && (hull.at.z - p.at.z).abs() < 2.5;
+            if near && v.truncate().length() < r.speed {
+                let push = to.normalize_or_zero() * (r.accel * body_get_mass(&self.world, e.body));
+                body_apply_force_to_center(&mut self.world, e.body, b3::v(push.extend(0.0)), true);
+            }
+        }
+        for at in popped {
+            self.run.popped += 1;
+            self.effects.burst(at, colors::ROLLER, 26, 6.0);
+            self.shake = self.shake.max(0.5);
+            self.messages.push("smash".into());
+        }
+    }
+
+    /// Footfalls, blows to the hull and a slam's landing, for the eye and the phone.
+    fn notice_blows(&mut self, hull: &Pose, started: Option<Trick>) {
+        let standing = self.controller.standing();
+        let loads = self.controller.loads();
+        let weight = self.rig.mass * 9.8;
+        for i in 0..6 {
+            if standing[i] && !self.stood[i] {
+                let boot = self.rig.boot(&self.world, &self.tuning, i);
+                let at = boot - Vec3::Z * self.tuning.leg.foot;
+                self.effects.step(at, (loads[i] / weight).clamp(0.0, 1.0));
+            }
+        }
+        self.stood = standing;
+
+        let v = b3::g(body_get_linear_velocity(&self.world, self.rig.hull));
+        let blow = (v - self.hull_velocity).length();
+        self.hull_velocity = v;
+        let felt = self.tuning.feel.blow;
+        if blow > felt {
+            let strength = ((blow - felt) / felt).clamp(0.1, 1.0);
+            self.shake = self.shake.max(strength * 0.6);
+            self.messages.push(format!("hit:{strength:.2}"));
+            if strength > 0.4 {
+                let ground = Vec3::new(hull.at.x, hull.at.y, self.controller.ground());
+                self.effects.ring(ground, strength);
+            }
+        }
+        if started == Some(Trick::Slam) {
+            let ahead = hull.apply(Vec3::new(2.2, 0.0, 0.0));
+            let ground = Vec3::new(ahead.x, ahead.y, self.controller.ground());
+            self.effects.ring(ground, 0.8);
+            self.shake = self.shake.max(0.7);
+        }
+    }
+
+    /// What the spider has done to the course, and where on it the spider is.
+    fn notice_course(&mut self, hull: &Pose) {
+        let feel = &self.tuning.feel;
+        let now = self.time;
+        let (mut broken, mut burst) = (Vec::new(), Vec::new());
+        for p in self.room.props.iter_mut() {
+            if p.kind != Kind::Breakable || p.gone {
+                continue;
+            }
+            let at = Pose::of(&self.world, p.body).at;
+            match p.knocked {
+                // Knocked from its place, with the spider there to have done it; or under
+                // the hull, where it would wedge.
+                None => {
+                    let from_hull = (at - hull.at).length();
+                    let moved = (at - p.home).length() > feel.knocked && from_hull < 6.0;
+                    if moved || from_hull < feel.trample {
+                        p.knocked = Some(now);
+                        broken.push((at, p.color));
+                    }
+                }
+                // A moment to fly, then it bursts and is gone.
+                Some(since) => {
+                    if now - since > feel.burst_after {
+                        p.gone = true;
+                        destroy_body(&mut self.world, p.body);
+                        burst.push((at, p.color));
+                    }
+                }
+            }
+        }
+        for (at, _) in broken {
+            self.run.smashed += 1;
+            self.effects.burst(at, 0xfffaf0, 4, 3.0);
+            self.shake = self.shake.max(0.25);
+            self.messages.push("smash".into());
+        }
+        for (at, color) in burst {
+            self.effects.smash(at, color);
+        }
+
+        for (i, cp) in self.room.checkpoints.iter().enumerate() {
+            let near = (hull.at - *cp).truncate().length() < 3.0 && hull.at.z > cp.z;
+            if i > self.run.checkpoint && near {
+                self.run.checkpoint = i;
+                self.notice = Some(("CHECKPOINT", self.time));
+                self.effects.burst(*cp + Vec3::Z, colors::GOAL, 14, 4.0);
+            }
+        }
+        if let (Some((goal, radius)), None) = (self.room.goal, self.run.finished) {
+            if (hull.at - goal).truncate().length() < radius && hull.at.z > goal.z {
+                self.run.finished = Some(self.run.clock);
+                self.messages.push("goal".into());
+                for k in 0..4 {
+                    let color = [colors::GOAL, colors::CRATE, colors::ROLLER, 0xffffff][k];
+                    self.effects.burst(goal + Vec3::Z * 1.5, color, 24, 8.0);
+                }
+            }
+        }
+        if hull.at.z < self.room.floor {
+            self.run.falls += 1;
+            self.notice = Some(("FELL! BACK TO THE CHECKPOINT", self.time));
+            self.respawn();
+        }
     }
 
     /// The hull's speed along its heading, metres a second.
@@ -115,11 +341,32 @@ impl Lab {
     }
 
     /// The last trick started and how many seconds ago.
+    /// How hard the thruster burns now, 0 to 1.
+    pub fn burn(&self) -> f32 {
+        self.burn
+    }
+
     pub fn last_trick(&self) -> Option<(Trick, f32)> {
         self.last_trick.map(|(t, at)| (t, self.time - at))
     }
 
+    /// The last notice and how many seconds ago.
+    pub fn notice(&self) -> Option<(&'static str, f32)> {
+        self.notice.map(|(n, at)| (n, self.time - at))
+    }
+
     pub fn sticks(&self) -> Sticks {
         self.sticks
+    }
+
+    /// How hard the camera shakes now, 0 to 1.
+    pub fn shake(&self) -> f32 {
+        self.shake
+    }
+
+    /// What has happened since the last call, as the strings the phone is sent
+    /// (`view::PadLink::send`).
+    pub fn take_messages(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.messages)
     }
 }

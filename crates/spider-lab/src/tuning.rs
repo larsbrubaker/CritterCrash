@@ -12,8 +12,11 @@ pub struct Tuning {
     pub servo: ServoTuning,
     pub gait: GaitTuning,
     pub drive: DriveTuning,
+    pub balance: BalanceTuning,
     pub assist: AssistTuning,
     pub moves: MoveTuning,
+    pub rollers: RollerTuning,
+    pub feel: FeelTuning,
     pub camera: CameraTuning,
 }
 
@@ -83,23 +86,67 @@ pub struct DriveTuning {
     pub crab_speed: f32,
     /// How fast speed changes, metres a second each second.
     pub accel: f32,
-    /// How far ahead of the hull, in seconds of its velocity, the legs aim it.
-    pub lead_time: f32,
 }
 
-/// The balance assist (see Docs/PROTO_PHYSICS.md): springs on the hull while feet are down.
+/// How the legs carry the hull (`controller`): what the whole spider is asked to do, and the
+/// feet's limits.
 #[derive(Clone, Debug, Deserialize)]
-pub struct AssistTuning {
-    /// 0 (the legs do everything) to 1.
-    pub level: f32,
-    /// How much of the spider's weight the assist holds up at level 1.
-    pub weight_share: f32,
+pub struct BalanceTuning {
+    /// How stiffly the hull is held at its height and level (cycles a second), and how damped.
     pub height_hertz: f32,
     pub tilt_hertz: f32,
     pub damping: f32,
-    /// How fast it steers the hull's velocity toward the sticks', per second.
+    /// How fast the velocity is steered toward the sticks', per second, and the most
+    /// acceleration asked for, metres a second each second.
     pub speed_rate: f32,
+    pub accel: f32,
+    /// Standing: below `rest_speed` it holds its place, pulled back at `hold_rate` per second
+    /// squared.
+    pub rest_speed: f32,
+    pub hold_rate: f32,
+    /// How fast a lasting shortfall in speed adds push, per second squared.
+    pub learn_rate: f32,
+    /// How fast the turn is steered toward the sticks', per second.
     pub turn_rate: f32,
+    /// Going straight: once it turns slower than `rest_turn` (radians a second) it keeps its
+    /// heading, pulled back at `heading_rate` per second squared.
+    pub rest_turn: f32,
+    pub heading_rate: f32,
+    /// The spider's resistance to tipping and to turning, kilogram square metres.
+    pub inertia: [f32; 2],
+    /// The most the legs lift with, times the spider's weight.
+    pub most_lift: f32,
+    /// A leap: how fast the upward speed is driven to the leap's, per second.
+    pub leap_rate: f32,
+    /// The share of a boot's friction the controller counts on.
+    pub grip_share: f32,
+    /// The most one foot carries, newtons.
+    pub most_load: f32,
+    /// A standing leg's motors also hold its joints near where they should be, this weakly
+    /// (times their usual torque): it damps the leg.
+    pub stance_servo: f32,
+    /// A leg coming down to land turns its joints this weakly (times their usual torque).
+    pub landing_servo: f32,
+    /// A leg the gait lifts keeps carrying while fewer than `least_feet` others have landed,
+    /// for at most `hold_time` seconds.
+    pub least_feet: usize,
+    pub hold_time: f32,
+    /// A foot the gait has planted but that touches nothing reaches this far down for ground.
+    pub reach_down: f32,
+    /// How far a standing foot may be from where the gait planted it, metres, before the
+    /// gait is told where it really is.
+    pub foot_slip: f32,
+    /// Where a front leg's boot is held when raised and when it strikes: forward, out to its
+    /// side, up, from the hull's centre.
+    pub arm_raise: [f32; 3],
+    pub arm_strike: [f32; 3],
+}
+
+/// The balance assist (`controller`): an outside hand on the hull while feet are down.
+#[derive(Clone, Debug, Deserialize)]
+pub struct AssistTuning {
+    /// The share of what the spider needs that the hand gives: 0 (the legs do everything) to 1.
+    pub level: f32,
     /// Feet on something before it helps.
     pub min_feet: usize,
 }
@@ -116,19 +163,27 @@ pub struct MoveTuning {
     /// Gear up: top speed, and seconds held at full to reach it.
     pub gear_speed: f32,
     pub gear_time: f32,
+    /// Dash: the speed it lunges to, for how long, how hard the legs may push for it (times
+    /// the usual), and the speed upward it hops with.
     pub dash_speed: f32,
     pub dash_time: f32,
+    pub dash_push: f32,
+    pub dash_hop: f32,
+    /// The thruster's burn in a dash: the acceleration it gives, metres a second each second,
+    /// and how long it burns, seconds.
+    pub dash_thrust: f32,
+    pub dash_burn: f32,
     /// Slide stop: how far the hull drops and how long the skid lasts.
     pub slide_drop: f32,
     pub slide_time: f32,
     /// Rear up: how far the front tilts up (degrees) and the hull rises.
     pub rear_tilt: f32,
     pub rear_rise: f32,
-    /// Slam: how hard the front comes down (metres a second) and the motors' boost.
-    pub slam_speed: f32,
+    /// Slam: how long the front legs strike for.
     pub slam_time: f32,
-    /// Jump: the speed up it leaves with.
+    /// Jump: the speed up the legs push to, how long they push, and how long the trick lasts.
     pub jump_speed: f32,
+    pub jump_push: f32,
     pub jump_time: f32,
     pub hunker_drop: f32,
     /// Spin: degrees a second, for how long.
@@ -136,6 +191,34 @@ pub struct MoveTuning {
     pub spin_time: f32,
     /// Motors' strength while a trick needs it, times their usual torque.
     pub boost: f32,
+}
+
+/// The rollers (`room::Enemy`).
+#[derive(Clone, Debug, Deserialize)]
+pub struct RollerTuning {
+    /// How near the spider must be for a roller to come at it, metres.
+    pub sight: f32,
+    /// The speed it rolls up to, and how fast it gets there.
+    pub speed: f32,
+    pub accel: f32,
+    /// The change of speed in one step that pops it, metres a second.
+    pub pop_blow: f32,
+    /// It also bursts when it comes this near the hull's rim, metres.
+    pub touch: f32,
+}
+
+/// What counts as an event worth showing and buzzing.
+#[derive(Clone, Debug, Deserialize)]
+pub struct FeelTuning {
+    /// The change of the hull's speed in one step that is a blow, metres a second.
+    pub blow: f32,
+    /// How far a breakable must be knocked from its place to count as smashed, metres.
+    pub knocked: f32,
+    /// A breakable whose centre comes this near the hull's is smashed too, metres (about the
+    /// hull's rim): nothing wedges under the hull or between it and a leg.
+    pub trample: f32,
+    /// How long after it is knocked a breakable bursts and is gone, seconds.
+    pub burst_after: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
