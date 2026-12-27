@@ -165,6 +165,7 @@ impl Rig {
                         b3::SPIDER,
                     );
                 }
+                b3::add_inertia(world, body, t.leg.armature);
                 links[k] = body;
             }
             let sideways = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
@@ -182,6 +183,8 @@ impl Rig {
                     d.base.local_frame_b = b3::xf(Vec3::ZERO, sideways);
                 }
                 d.base.body_id_b = links[k];
+                d.base.constraint_hertz = t.solver.joint_hertz;
+                d.base.constraint_damping_ratio = t.solver.joint_damping;
                 d.enable_limit = true;
                 d.lower_angle = limits[k][0].to_radians();
                 d.upper_angle = limits[k][1].to_radians();
@@ -232,24 +235,27 @@ impl Rig {
             .any(|c| c.manifolds.iter().any(|m| m.point_count > 0))
     }
 
-    /// Turns leg `i`'s motors toward `target`, at `strength` times their usual torque.
+    /// Turns leg `i`'s motors toward `target`, which is itself turning at `rate` (radians a
+    /// second), at `strength` times their usual torque.
     pub fn drive(
         &self,
         world: &mut World,
         i: usize,
         target: Angles,
+        rate: Angles,
         servo: &ServoTuning,
         strength: f32,
     ) {
         let now = self.angles(world, i);
         let goals = [
-            (target.coxa, now.coxa),
-            (target.femur, now.femur),
-            (target.knee, now.knee),
+            (target.coxa, now.coxa, rate.coxa),
+            (target.femur, now.femur, rate.femur),
+            (target.knee, now.knee, rate.knee),
         ];
-        for (k, (want, at)) in goals.into_iter().enumerate() {
+        for (k, (want, at, rate)) in goals.into_iter().enumerate() {
             let joint = self.legs[i].joints[k];
-            let speed = (servo.gain * wrap(want - at)).clamp(-servo.max_speed, servo.max_speed);
+            let speed = (servo.follow * rate + servo.gain * wrap(want - at))
+                .clamp(-servo.max_speed, servo.max_speed);
             revolute_joint_set_motor_speed(world, joint, speed);
             revolute_joint_set_max_motor_torque(world, joint, servo.torque[k] * strength);
         }

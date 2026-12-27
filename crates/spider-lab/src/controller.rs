@@ -14,7 +14,8 @@
 //!    (`Rig::push`), within its motors' strength. So a foot on a plank loads the plank, a leg
 //!    against a wall is pushed back, and a spider with no feet down has nothing to steer with.
 //! 5. A leg in the air is a servo: its joints are solved (`ik`) for where the gait wants the
-//!    boot and its motors turn there (`Rig::drive`). A trick may take the two front legs as
+//!    boot, led along a path no faster than `foot_speed`, and its motors turn with that path
+//!    (`Rig::drive`). A trick may take the two front legs as
 //!    arms (`Arms`): held up when rearing, struck down in a slam.
 //!
 //! The balance assist (`AssistTuning`) is an outside hand: at level s (0 to 1) it pushes the
@@ -30,6 +31,7 @@ use gfg_anim::legs::{BodyPose, Gait, GaitSpec, LegSpec};
 use glam::{Quat, Vec2, Vec3};
 
 use crate::b3;
+use crate::ik::{wrap, Angles};
 use crate::rig::{rest_foot, Rig};
 use crate::share::{share_out, Foot, Wrench};
 use crate::tuning::Tuning;
@@ -102,6 +104,10 @@ pub struct Controller {
     standing: [bool; 6],
     /// Where each boot is asked to be, world frame (for drawing a debug view).
     targets: [Vec3; 6],
+    /// Each leg in the air: where on its path the boot is asked to be (the hull's frame), and the
+    /// joint angles for it, on the last step.
+    paths: [Option<Vec3>; 6],
+    aimed: [Option<Angles>; 6],
     ground: f32,
     /// Each foot's lift on the last step, to tell a foot coming down from one going up.
     lifts: [f32; 6],
@@ -109,6 +115,9 @@ pub struct Controller {
     sag: f32,
     /// The heading it keeps while it is not asked to turn.
     heading: Option<f32>,
+    /// The pose it is in the middle of taking: `Command::rise` and `Command::tilt`, eased.
+    rise: f32,
+    tilt: f32,
     /// Where it came to rest, while it is asked to stand.
     anchor: Option<Vec2>,
     /// The push that makes up for the legs' drag, learned from the speed's shortfall.
@@ -120,6 +129,25 @@ pub struct Controller {
     given: Vec3,
     /// The upward push each foot made on the last step, newtons (for the dust and the sound).
     loads: [f32; 6],
+}
+
+/// A joint that is asked to hold still.
+const STILL: Angles = Angles {
+    coxa: 0.0,
+    femur: 0.0,
+    knee: 0.0,
+};
+
+/// How fast the asked-for angles are turning, radians a second, `most` at the most: still, when
+/// nothing was asked on the step before.
+fn turning(last: Option<Angles>, now: Angles, dt: f32, most: f32) -> Angles {
+    let Some(last) = last else { return STILL };
+    let rate = |a: f32, b: f32| (wrap(b - a) / dt).clamp(-most, most);
+    Angles {
+        coxa: rate(last.coxa, now.coxa),
+        femur: rate(last.femur, now.femur),
+        knee: rate(last.knee, now.knee),
+    }
 }
 
 fn heading(turn: Quat) -> f32 {
@@ -175,10 +203,14 @@ impl Controller {
             feet_down: [false; 6],
             standing: [false; 6],
             targets: [Vec3::ZERO; 6],
+            paths: [None; 6],
+            aimed: [None; 6],
             ground,
             lifts: [0.0; 6],
             sag: hull.at.z - Self::centre(world, rig).0.z,
             heading: None,
+            rise: 0.0,
+            tilt: 0.0,
             anchor: None,
             learned: Vec2::ZERO,
             held: [0.0; 6],
@@ -236,6 +268,17 @@ impl Controller {
 
     /// Steers the legs for the coming physics step of `dt` seconds (see the module header).
     pub fn step(&mut self, t: &Tuning, world: &mut World, rig: &Rig, cmd: &Command, dt: f32) {
+        // A pose is eased into: legs this stiff would throw the hull if its height or its tilt
+        // were asked for all at once.
+        let ease =
+            |from: f32, to: f32, speed: f32| from + (to - from).clamp(-speed * dt, speed * dt);
+        self.rise = ease(self.rise, cmd.rise, t.balance.rise_speed);
+        self.tilt = ease(self.tilt, cmd.tilt, t.balance.lean_speed.to_radians());
+        let cmd = &Command {
+            rise: self.rise,
+            tilt: self.tilt,
+            ..*cmd
+        };
         for i in 0..6 {
             self.feet_down[i] = rig.foot_down(world, i);
         }
@@ -417,13 +460,30 @@ impl Controller {
             } else if feet[i].lift > 0.0 && self.feet_down[i] && !self.standing[i] {
                 // Lifting but not yet clear: straight up first, so the boot does not scrub
                 // forward along the ground and brake the spider.
-                target = boots[i] + Vec3::Z * t.gait.step_height;
+                let from = self.paths[i].map_or(boots[i], |p| hull.apply(p));
+                target = from.truncate().extend(boots[i].z + t.gait.step_height);
             } else if feet[i].lift == 0.0 && !self.feet_down[i] {
                 // Planted by the gait but not yet on anything: reach down for it.
                 target.z -= b.reach_down;
             }
-            self.targets[i] = target;
-            let angles = rig.legs[i].shape.solve(inverse * (target - hull.at));
+            let carries = carriers.contains(&i);
+            let mut place = inverse * (target - hull.at);
+            if carries {
+                self.paths[i] = None;
+            } else {
+                // Off the ground the boot is led along a path of its own, from where it is and no
+                // faster than `foot_speed`: what is wanted of a leg can jump, and stiff motors
+                // sent after a jump would wrench the hull and the leg's own joints.
+                let from = self.paths[i].unwrap_or_else(|| inverse * (boots[i] - hull.at));
+                place = from + (place - from).clamp_length_max(b.foot_speed * dt);
+                self.paths[i] = Some(place);
+            }
+            self.targets[i] = hull.apply(place);
+            let angles = rig.legs[i].shape.solve(place);
+            // A leg in the air turns with its path. A standing leg does not: its place turns as
+            // the hull moves over it, and holding against that is what steadies the hull.
+            let rate = turning(self.aimed[i], angles, dt, t.servo.max_speed);
+            self.aimed[i] = (!carries).then_some(angles);
             match carriers.iter().position(|&c| c == i) {
                 Some(k) => {
                     self.loads[i] = pushes[k].z;
@@ -431,7 +491,7 @@ impl Controller {
                     rig.push(world, i, contact, pushes[k], &t.servo, cmd.strength);
                     // Its motors also hold its joints, weakly, toward where the gait has the
                     // foot: a spring and a damper that keep the standing legs in order.
-                    rig.drive(world, i, angles, &t.servo, b.stance_servo);
+                    rig.drive(world, i, angles, STILL, &t.servo, b.stance_servo);
                 }
                 None => {
                     // A foot coming down, or reaching for ground, lands softly: a stiff leg
@@ -439,8 +499,13 @@ impl Controller {
                     let landing = !arm(i)
                         && !cmd.brace
                         && (feet[i].lift < self.lifts[i] || feet[i].lift == 0.0);
-                    let soft = if landing { b.landing_servo } else { 1.0 };
-                    rig.drive(world, i, angles, &t.servo, cmd.strength * soft);
+                    // Nor does a trick make a landing any harder.
+                    let strength = if landing {
+                        b.landing_servo
+                    } else {
+                        cmd.strength
+                    };
+                    rig.drive(world, i, angles, rate, &t.servo, strength);
                 }
             }
             self.lifts[i] = feet[i].lift;

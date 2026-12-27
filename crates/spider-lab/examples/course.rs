@@ -2,7 +2,8 @@
 //! back to the centre line, a dash at whatever stops it, a jump off the ledge) and prints how it goes every two seconds:
 //! where the hull is, the checkpoint, what was smashed and popped, the falls, and the time at
 //! the goal. For checking that every part of the course can be passed:
-//! `cargo run -p spider-lab --example course [stick] [seconds] [checkpoint to start from]`.
+//! `cargo run -p spider-lab --example course [stick] [seconds] [checkpoint to start from]`
+//! (LAB_JSON names another tuning file to try).
 
 use glam::{Vec2, Vec3};
 use spider_lab::lab::STEP;
@@ -18,7 +19,12 @@ fn main() {
         .map_or(0.8, |a| a.parse().expect("a stick value"));
     let seconds: f32 = args.next().map_or(90.0, |a| a.parse().expect("seconds"));
     let from: usize = args.next().map_or(0, |a| a.parse().expect("a checkpoint"));
-    let mut lab = Lab::new(Tuning::embedded());
+    let mut lab = Lab::new(match std::env::var("LAB_JSON") {
+        Ok(p) => {
+            Tuning::parse(&std::fs::read_to_string(p).expect("LAB_JSON reads")).expect("parses")
+        }
+        Err(_) => Tuning::embedded(),
+    });
     lab.start_at(from);
     let mut jump_until = 0.0f32;
     // Stuck against something: back off, then dash at it (two quick pushes forward).

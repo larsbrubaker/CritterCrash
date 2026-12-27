@@ -9,6 +9,7 @@ use serde::Deserialize;
 pub struct Tuning {
     pub body: BodyTuning,
     pub leg: LegTuning,
+    pub solver: SolverTuning,
     pub servo: ServoTuning,
     pub gait: GaitTuning,
     pub drive: DriveTuning,
@@ -45,6 +46,10 @@ pub struct LegTuning {
     pub thickness: f32,
     /// Coxa, femur, tibia (with its boot).
     pub masses: [f32; 3],
+    /// Added to every link's resistance to turning, kilogram square metres: what a geared motor's
+    /// spinning rotor gives a real robot's joint. The links are so light beside the forces they
+    /// carry that without it Box3D cannot hold them straight, and the joints pull apart.
+    pub armature: f32,
     /// How far from the hull's centre a foot stands at rest.
     pub rest_radius: f32,
     pub foot_friction: f32,
@@ -54,11 +59,25 @@ pub struct LegTuning {
     pub knee_limits: [f32; 2],
 }
 
-/// The joints' motors: each turns toward its target at `gain` times the angle still to go,
-/// no faster than `max_speed`, pushing with at most its torque.
+/// How rigidly Box3D holds the legs' joints together.
+#[derive(Clone, Debug, Deserialize)]
+pub struct SolverTuning {
+    /// Box3D's sub-steps in one step of the lab. A joint can be held no stiffer than a quarter of
+    /// the sub-steps' rate (120 cycles a second at 4, 180 at 6), so more make a more rigid leg.
+    pub sub_steps: i32,
+    /// How stiffly a joint's two ends are held together, cycles a second, and how damped.
+    pub joint_hertz: f32,
+    pub joint_damping: f32,
+}
+
+/// The joints' motors: each turns with its target (`follow`) and toward it at `gain` times the
+/// angle still to go, no faster than `max_speed`, pushing with at most its torque.
 #[derive(Clone, Debug, Deserialize)]
 pub struct ServoTuning {
     pub gain: f32,
+    /// The share of the target's own speed the motor turns at, 0 to 1: at 0 a joint only chases
+    /// its target and is always behind it.
+    pub follow: f32,
     /// Radians a second.
     pub max_speed: f32,
     /// Newton metres: coxa, femur, knee.
@@ -96,6 +115,9 @@ pub struct BalanceTuning {
     pub height_hertz: f32,
     pub tilt_hertz: f32,
     pub damping: f32,
+    /// How fast a pose is taken: the hull's height, metres a second, and its tilt, degrees a second.
+    pub rise_speed: f32,
+    pub lean_speed: f32,
     /// How fast the velocity is steered toward the sticks', per second, and the most
     /// acceleration asked for, metres a second each second.
     pub speed_rate: f32,
@@ -127,6 +149,9 @@ pub struct BalanceTuning {
     pub stance_servo: f32,
     /// A leg coming down to land turns its joints this weakly (times their usual torque).
     pub landing_servo: f32,
+    /// The fastest a boot in the air is led to where it is wanted, metres a second, as the hull
+    /// sees it.
+    pub foot_speed: f32,
     /// A leg the gait lifts keeps carrying while fewer than `least_feet` others have landed,
     /// for at most `hold_time` seconds.
     pub least_feet: usize,

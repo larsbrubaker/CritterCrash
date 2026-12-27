@@ -4,6 +4,7 @@
 use glam::{Vec2, Vec3};
 use spider_lab::lab::STEP;
 use spider_lab::moves::{Moves, Trick};
+use spider_lab::rig::Pose;
 use spider_lab::room::Kind;
 use spider_lab::{Lab, Sticks, Tuning};
 
@@ -136,4 +137,46 @@ fn a_held_hunker_is_named_once() {
     }
     let (_, started) = moves.read(together, STEP, 0.0, &tuning);
     assert_eq!(started, Some(Trick::Hunker));
+}
+
+/// The legs hold together and go where they are sent (`Tuning`'s `solver`, `servo`, `armature`).
+#[test]
+fn its_legs_are_rigid_as_it_walks() {
+    let mut lab = Lab::bare(Tuning::embedded());
+    run(&mut lab, both(0.8), 1.0);
+    for _ in 0..(3.0 / STEP) as usize {
+        lab.step(both(0.8));
+        let hull = lab.rig.hull_pose(&lab.world);
+        for (i, leg) in lab.rig.legs.iter().enumerate() {
+            let links = leg.links.map(|b| Pose::of(&lab.world, b));
+            let ends = [
+                hull.apply(leg.shape.mount),
+                links[0].apply(Vec3::X * leg.shape.coxa),
+                links[1].apply(Vec3::X * leg.shape.femur),
+            ];
+            for (end, link) in ends.iter().zip(&links) {
+                let gap = (*end - link.at).length();
+                assert!(gap < 0.015, "leg {i}'s joints hold together: {gap}");
+            }
+            if !lab.controller.standing()[i] {
+                let boot = lab.rig.boot(&lab.world, &lab.tuning, i);
+                let off = (boot - lab.controller.targets()[i]).length();
+                assert!(off < 0.2, "leg {i}'s boot is where it is sent: {off}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_dash_is_a_pounce_and_not_a_leap() {
+    let mut lab = Lab::bare(Tuning::embedded());
+    run(&mut lab, Sticks::default(), 0.5);
+    run(&mut lab, both(1.0), 0.1);
+    run(&mut lab, Sticks::default(), 0.1);
+    let mut highest = 0.0f32;
+    for _ in 0..(1.3 / STEP) as usize {
+        lab.step(both(1.0));
+        highest = highest.max(lab.rig.hull_pose(&lab.world).at.z);
+    }
+    assert!(highest < 1.4, "it stays low: {highest}");
 }

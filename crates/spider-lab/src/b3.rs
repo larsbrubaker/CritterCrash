@@ -7,7 +7,7 @@
 //! probe (`down`) sees only `WORLD`, so it finds what the spider stands on, never the spider
 //! or a crate in its way.
 
-use box3d_rust::body::create_body;
+use box3d_rust::body::{body_get_mass_data, body_set_mass_data, create_body};
 use box3d_rust::geometry::{Capsule, Sphere};
 use box3d_rust::hull::{create_hull, make_box_hull, HullData};
 use box3d_rust::shape::{create_capsule_shape, create_hull_shape, create_sphere_shape};
@@ -135,6 +135,16 @@ pub fn add_sphere(
         radius,
     };
     create_sphere_shape(world, body, &shape_def(stuff, category), &s);
+}
+
+/// Makes `body` harder to turn, by `more` (kilogram square metres) about every axis, its mass as it
+/// is. Call it once its shapes are on.
+pub fn add_inertia(world: &mut World, body: BodyId, more: f32) {
+    let mut data = body_get_mass_data(world, body);
+    data.inertia.cx.x += more;
+    data.inertia.cy.y += more;
+    data.inertia.cz.z += more;
+    body_set_mass_data(world, body, data);
 }
 
 /// The first world surface straight down from `from`, within `reach` metres: its point, or None.

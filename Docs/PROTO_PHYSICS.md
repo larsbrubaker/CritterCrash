@@ -73,7 +73,7 @@ the site relays it (section 10).
 
 ## 4. How the spider moves (the simulation)
 
-Box3D runs at 60 steps a second (4 sub-steps), z up, deterministic (`box3d-rust` is bit-exact
+Box3D runs at 120 steps a second (6 sub-steps), z up, deterministic (`box3d-rust` is bit-exact
 with the C reference, and the lab's tests check that the same sticks give the same run).
 
 - **Rig** (`rig.rs`): the hull is one body. Each leg is coxa (a yaw joint at the hull), femur (a
@@ -90,9 +90,15 @@ with the C reference, and the lab's tests check that the same sticks give the sa
   grips no harder than its load allows) and each leg's three motors push their joints with
   exactly the torques that make its foot press the ground that hard.
 - **Legs in the air are servos**: inverse kinematics (`ik.rs`) turns the foot's target into
-  three joint angles and the motors turn toward them. They land softly, and a leg the gait
+  three joint angles and the motors turn toward them. The foot is led along a path no faster than
+  `foot_speed`, and the motors turn with it, so a boot stays within about 4 cm of its place as it
+  walks. They land softly, and a leg the gait
   lifts keeps carrying until enough of the others are down, so the hull is never dropped
   between steps.
+- **Rigid legs** (measured by `--example stiffness`). Three things keep them so: every link has
+  the turning inertia of a geared motor (`armature`), without which Box3D could not hold such
+  light links and the joints pulled up to 14 cm apart; the steps are short enough that a landing
+  boot is caught at the floor and not inside it; and a pose (rearing, hunkering) is eased into.
 - **Assist** (0 to 1, `[` and `]` in the window): the share of that same force pushed on the
   hull directly instead of through the legs, only while two or more feet are down. At 0 the
   legs do everything and the walk is rougher. It ships at 0.25.
@@ -101,8 +107,8 @@ with the C reference, and the lab's tests check that the same sticks give the sa
 - **Tricks** change what the legs are asked for a moment: a leap (push off to a speed upward),
   the front legs taken as arms, every leg braced, stronger motors.
 
-Three small programs check it without a window: `cargo run -p spider-lab --example probe`
-(every move on a bare floor, as numbers), `--example trace` (the forces step by step) and
+Four small programs check it without a window: `cargo run -p spider-lab --example probe`
+(every move on a bare floor, as numbers), `--example stiffness` (how loose it is), `--example trace` (the forces step by step) and
 `--example course` (a simple driver that runs the whole course and prints how it went).
 
 **Learned motion later.** Robots in the real world learn to walk with reinforcement learning

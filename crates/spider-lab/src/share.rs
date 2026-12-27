@@ -6,7 +6,7 @@
 //!
 //! The feet's limits: the ground only pushes up (a foot asked to pull is left out and the rest
 //! are shared again), a foot grips sideways with no more than `grip` times its load, and it
-//! carries no more than `most`. With too few feet, or all on one side, the wrench is met as
+//! carries no more than `most`. Together they never lift more than was asked. With too few feet, or all on one side, the wrench is met as
 //! nearly as it can be: the sums are solved least-squares with a little slack.
 
 use glam::Vec3;
@@ -137,7 +137,13 @@ pub fn share_out(feet: &[Foot], wrench: &Wrench) -> Vec<Vec3> {
         }
         active.retain(|i| !pulling.contains(i));
     }
+    // The feet that would pull were left out, so the rest may lift more than was asked, to turn the
+    // spider: they are eased off to what was asked, or a spider on its way up would be pushed
+    // higher for as long as a foot could reach the ground.
+    let lift: f32 = out.iter().map(|f| f.z.max(0.0)).sum();
+    let ease = (wrench.force.z.max(0.0) / lift.max(1e-6)).min(1.0);
     for (f, foot) in out.iter_mut().zip(feet) {
+        *f *= ease;
         f.z = f.z.clamp(0.0, foot.most);
         let side = f.truncate().clamp_length_max(foot.grip * f.z);
         *f = side.extend(f.z);

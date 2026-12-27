@@ -2,8 +2,7 @@
 //! spider's brain (`Controller`), the trick reader (`Moves`), the camera, and the run: the clock
 //! from the first push of a stick to the goal, the checkpoint a fallen spider comes back to,
 //! what it has smashed and popped. `advance` runs it for a frame of any length in fixed physics
-//! steps of 1/60 s (4 sub-steps each), so the same sticks give the same walk on any machine's
-//! frame rate. `reset` starts the course again.
+//! steps of 1/120 s, so the same sticks give the same walk on any machine's frame rate. `reset` starts the course again.
 //!
 //! What happens on a step is told two ways: to the eye (`effects`, the camera's `shake`) and to
 //! the phone (`take_messages`: the strings `view::PadLink::send` carries, for it to buzz).
@@ -25,10 +24,9 @@ use crate::room::{colors, Kind, Room};
 use crate::tuning::Tuning;
 
 /// Seconds of one physics step.
-pub const STEP: f32 = 1.0 / 60.0;
-const SUB_STEPS: i32 = 4;
+pub const STEP: f32 = 1.0 / 120.0;
 /// The most steps one frame runs, so a stall does not spiral.
-const MOST_STEPS: u32 = 8;
+const MOST_STEPS: u32 = 16;
 
 /// How the run stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -182,7 +180,7 @@ impl Lab {
         self.controller
             .step(&self.tuning, &mut self.world, &self.rig, &cmd, STEP);
         self.rollers();
-        self.world.step(STEP, SUB_STEPS);
+        self.world.step(STEP, self.tuning.solver.sub_steps);
 
         let hull = self.rig.hull_pose(&self.world);
         let f = hull.turn * Vec3::X;

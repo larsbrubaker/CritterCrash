@@ -112,3 +112,17 @@ fn feet_all_on_one_side_still_answer_with_what_they_can() {
     assert!(forces.iter().all(|f| f.is_finite() && f.z >= 0.0));
     assert!(forces.iter().map(|f| f.z).sum::<f32>() > 0.0);
 }
+
+#[test]
+fn the_feet_never_lift_more_than_was_asked() {
+    let feet = ring();
+    // Asked to turn hard and lift nothing, or little, the feet that push do not raise it.
+    for up in [0.0, 100.0] {
+        let wrench = Wrench {
+            force: Vec3::new(0.0, 0.0, up),
+            moment: Vec3::new(400.0, 300.0, 0.0),
+        };
+        let lift: f32 = share_out(&feet, &wrench).iter().map(|f| f.z).sum();
+        assert!(lift <= up + 0.1, "{lift} for {up}");
+    }
+}
