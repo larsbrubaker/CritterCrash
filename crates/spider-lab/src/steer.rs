@@ -15,14 +15,15 @@ use glam::Vec2;
 
 use crate::tuning::HandTuning;
 
-/// How a touch screen steers.
+/// How a touch screen steers. Two sticks first: tried on a phone against the other two, they felt
+/// the best.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Steering {
+    /// Tank style, a stick under each thumb.
     #[default]
+    Sticks,
     Thumb,
     Tilt,
-    /// Tank style, a stick under each thumb.
-    Sticks,
 }
 
 impl Steering {

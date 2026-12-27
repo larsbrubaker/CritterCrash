@@ -38,8 +38,11 @@ Not a copy of any film or show's walker. It is a **hex nut with a face** (`spide
 
 ## 3. Controls
 
-**On a phone's own screen, one hand** (`steer.rs`). The STEER button, top right, turns from
-THUMB to TILT to STICKS, so the three can be compared on one course.
+A phone starts with **two sticks** (below). Lars tried them on his phone against one thumb and
+tilt, and chose them (December 2026). The STEER button, top right, still turns from STICKS to
+THUMB to TILT.
+
+**One hand** (`steer.rs`):
 
 | Move | Thumb | Tilt |
 |---|---|---|

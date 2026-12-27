@@ -7,7 +7,7 @@
 //! - top centre: the clock, what has been smashed and popped;
 //! - the trick's name as it starts, and a notice (a checkpoint, a fall) under it;
 //! - bottom centre: the speed and the gear;
-//! - on a touch screen steered with one hand, what the hand can do, until the run is under way;
+//! - on a touch screen, what the hands can do, until the run is under way;
 //! - the sticks, where there are two: on a touch screen a ring under each thumb (or a hint where a
 //!   thumb goes), on a desktop both sticks as rings in the bottom corners;
 //! - top right, on a desktop: the QR code a phone scans to become the controller, or that it
@@ -76,7 +76,7 @@ fn corner(ctx: &mut dyn DrawCtx, x: f64, h: f64, over: Option<&str>, label: &str
     }
 }
 
-/// What one hand can do, over the lower part of the screen until the run is under way.
+/// What the hands can do, over the lower part of the screen until the run is under way.
 fn lesson(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     if s.tilt_missing() {
         fitted(ctx, "tap the screen to allow tilt", w, h * 0.27, 20.0, GOLD);
@@ -85,19 +85,22 @@ fn lesson(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     if s.lab.run.clock > 4.0 {
         return;
     }
-    let walk = if s.steering == Steering::Tilt {
-        "tilt to walk"
-    } else {
-        "drag anywhere to walk"
+    let (flick, hold) = ("flick to pounce", "hold still to wind up, let go to slam");
+    let lines = match s.steering {
+        Steering::Sticks => [
+            "both thumbs up to walk, one up to turn",
+            "both up twice to dash",
+            "pull apart and let go to jump",
+        ],
+        Steering::Thumb => ["drag anywhere to walk", flick, hold],
+        Steering::Tilt => ["tilt to walk", flick, hold],
     };
-    let lines = [
-        walk,
-        "flick to pounce",
-        "hold still to wind up, let go to slam",
-    ];
-    // Held sideways there is room across for one line, and none under the spider for three.
+    // Held sideways there is room for one line, under the count and clear of the sticks. A trick's
+    // name takes that place while it shows.
     if w > h {
-        fitted(ctx, &lines.join("   ·   "), w, 64.0, 16.0, PAPER);
+        if s.lab.last_trick().is_none_or(|(_, ago)| ago >= 0.9) {
+            fitted(ctx, &lines.join("   ·   "), w, h - 92.0, 16.0, PAPER);
+        }
         return;
     }
     for (k, line) in lines.iter().enumerate() {
@@ -302,8 +305,11 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
 
     // The sticks.
     let sticks = lab.sticks();
-    if s.one_hand() {
+    if touch && !s.phone {
         lesson(ctx, s, w, h);
+    }
+    if s.one_hand() {
+        // The hand is anywhere: there is nothing to draw under it.
     } else if touch {
         let reach = s.reach();
         let hints = [
