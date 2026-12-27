@@ -1,9 +1,10 @@
 //! The window's widget: the lab's scene in the cel style, the HUD over it (`hud`), and the
-//! player's hands. The sticks come from three places, added together:
+//! player's hands. These come from three places; the keys and a phone steer with two sticks:
 //!
-//! - **Thumbs on the screen** (a phone or tablet playing on its own): a stick appears under the
-//!   first thumb on each half of the screen and follows it (`Thumb`). A touch in the top left
-//!   corner starts the course again.
+//! - **Fingers on the screen** (a phone or tablet playing on its own): one thumb dragged
+//!   anywhere, the tilt of the device, or a stick under each thumb (`steer::Steering`). The top
+//!   right corner's button turns from one to the next, to compare them; the top left one's starts
+//!   the course again.
 //! - **A phone as the controller** (`PadLink`), which is also told what happens so it can buzz.
 //! - **Desktop keys**:
 //!
@@ -33,7 +34,8 @@ use glam::Vec2;
 use crate::hud;
 use crate::lab::Lab;
 use crate::look;
-use crate::moves::Sticks;
+use crate::moves::{Moves, Sticks};
+use crate::steer::{Fingers, Hand, Level, Steering};
 
 /// A phone as the controller: where it connects, and its sticks.
 pub struct PadLink {
@@ -66,15 +68,20 @@ pub struct LabState {
     pub(crate) phone: bool,
     /// The left and right thumbs on the screen.
     pub(crate) thumbs: [Option<Thumb>; 2],
-    /// Touches already down that are not a stick's (the corner button's, or a third finger).
+    /// Touches already down that steer nothing (a corner button's, or a third finger).
     spare: Vec<u64>,
+    /// How the touch screen steers, and what one hand is doing.
+    pub(crate) steering: Steering,
+    fingers: Fingers,
+    level: Level,
     /// The widget's size, from its last paint.
     pub(crate) size: Vec2,
 }
 
 pub type SharedLab = Rc<RefCell<LabState>>;
 
-/// The side of the corner square that starts the course again, pixels.
+/// The side of the corner squares that are buttons on a touch screen, pixels: start again (left)
+/// and the steering (right).
 pub const CORNER: f32 = 72.0;
 
 impl LabState {
@@ -86,6 +93,9 @@ impl LabState {
             phone: false,
             thumbs: [None; 2],
             spare: Vec::new(),
+            steering: Steering::default(),
+            fingers: Fingers::default(),
+            level: Level::default(),
             size: Vec2::new(1280.0, 720.0),
         }))
     }
@@ -95,46 +105,100 @@ impl LabState {
         (self.size.min_element() * 0.13).max(36.0)
     }
 
-    /// Whether the screen is being played by touch.
+    /// Whether this is played by touch: a phone or a tablet, or a screen that has been touched.
     pub fn touching(&self) -> bool {
-        agg_gui::touch_state::touch_seen_this_session()
+        agg_gui::input_profile::is_mobile_touch() || agg_gui::touch_state::touch_seen_this_session()
     }
 
-    /// Follows the touches on the screen: each half's first touch is that side's stick.
-    fn thumb_sticks(&mut self) -> Sticks {
-        let touches = agg_gui::touch_points::active();
-        let live = |id: u64| touches.iter().any(|t| t.id == id);
-        self.spare.retain(|id| live(*id));
+    /// Whether one hand steers now: on a touch screen, unless it is set to two sticks or a phone
+    /// or the keys have the sticks.
+    pub(crate) fn one_hand(&self) -> bool {
+        self.touching() && self.steering != Steering::Sticks && !self.phone && self.held.is_empty()
+    }
+
+    /// Whether tilt is chosen and the device has not said how it leans: the browser may still
+    /// be waiting for a tap before it asks for permission.
+    pub(crate) fn tilt_missing(&self) -> bool {
+        self.steering == Steering::Tilt && agg_gui::tilt::reading().is_none()
+    }
+
+    /// Steers another way from now on.
+    pub fn steer_by(&mut self, steering: Steering) {
+        self.steering = steering;
+        self.lab.moves = Moves::new();
+        self.thumbs = [None; 2];
+        self.fingers = Fingers::default();
+        self.level = Level::default();
+        if steering == Steering::Tilt && !agg_gui::tilt::is_enabled() {
+            agg_gui::tilt::request_enable();
+        }
+    }
+
+    /// Presses the corner buttons, and gives the touches that are for steering.
+    fn touches(&mut self) -> Vec<(u64, Vec2)> {
+        let all: Vec<(u64, Vec2)> = agg_gui::touch_points::active()
+            .iter()
+            .map(|t| (t.id, Vec2::new(t.pos.x as f32, t.pos.y as f32)))
+            .collect();
+        self.spare.retain(|id| all.iter().any(|t| t.0 == *id));
+        let known = |s: &LabState, id: u64| {
+            s.spare.contains(&id)
+                || s.thumbs.iter().flatten().any(|t| t.id == id)
+                || s.fingers.has(id)
+        };
+        for &(id, at) in &all {
+            if known(self, id) || at.y < self.size.y - CORNER {
+                continue;
+            }
+            if at.x < CORNER {
+                self.lab.reset();
+                self.level = Level::default();
+                self.spare.push(id);
+            } else if at.x > self.size.x - CORNER {
+                self.steer_by(self.steering.next());
+                self.spare.push(id);
+            }
+        }
+        all.into_iter()
+            .filter(|t| !self.spare.contains(&t.0))
+            .collect()
+    }
+
+    /// What one hand asks for, from its touches and the device's lean.
+    fn hand(&mut self, touches: &[(u64, Vec2)], dt: f32) -> Hand {
+        let reach = self.reach();
+        let t = &self.lab.tuning.hand;
+        let (mut hand, flick) = self.fingers.feed(touches, dt, reach, t);
+        if self.steering == Steering::Tilt {
+            hand.toward = agg_gui::tilt::reading().map_or(Vec2::ZERO, |(x, y)| {
+                self.level.toward(Vec2::new(x as f32, y as f32), t)
+            });
+        }
+        if let Some(way) = flick {
+            self.lab.moves.pounce(way);
+        }
+        hand
+    }
+
+    /// The two thumbs' sticks: each half's first touch is that side's.
+    fn thumb_sticks(&mut self, touches: &[(u64, Vec2)]) -> Sticks {
+        let live = |id: u64| touches.iter().any(|t| t.0 == id);
         for slot in &mut self.thumbs {
             if slot.is_some_and(|t| !live(t.id)) {
                 *slot = None;
             }
         }
-        for t in &touches {
-            let at = Vec2::new(t.pos.x as f32, t.pos.y as f32);
-            if let Some(thumb) = self.thumbs.iter_mut().flatten().find(|h| h.id == t.id) {
+        for &(id, at) in touches {
+            if let Some(thumb) = self.thumbs.iter_mut().flatten().find(|h| h.id == id) {
                 thumb.at = at;
-                continue;
-            }
-            if self.spare.contains(&t.id) {
-                continue;
-            }
-            // A new touch: the corner button, or the stick of the half it is on.
-            if at.x < CORNER && at.y > self.size.y - CORNER {
-                self.lab.reset();
-                self.spare.push(t.id);
                 continue;
             }
             let side = usize::from(at.x > self.size.x / 2.0);
             match self.thumbs[side] {
                 None => {
-                    self.thumbs[side] = Some(Thumb {
-                        id: t.id,
-                        from: at,
-                        at,
-                    })
+                    self.thumbs[side] = Some(Thumb { id, from: at, at });
                 }
-                Some(_) => self.spare.push(t.id),
+                Some(_) => self.spare.push(id),
             }
         }
         let reach = self.reach();
@@ -194,7 +258,12 @@ impl LabState {
     /// Runs the lab on by a frame of `dt` seconds, and tells the phone what happened.
     pub fn advance(&mut self, dt: f32) {
         let mut s = self.key_sticks();
-        let thumbs = self.thumb_sticks();
+        let touches = self.touches();
+        let thumbs = if self.steering == Steering::Sticks {
+            self.thumb_sticks(&touches)
+        } else {
+            Sticks::default()
+        };
         s.left += thumbs.left;
         s.right += thumbs.right;
         self.phone = false;
@@ -207,7 +276,12 @@ impl LabState {
         let clamp = |v: Vec2| v.clamp(Vec2::splat(-1.0), Vec2::splat(1.0));
         s.left = clamp(s.left);
         s.right = clamp(s.right);
-        self.lab.advance(dt, s);
+        if self.one_hand() {
+            let hand = self.hand(&touches, dt);
+            self.lab.advance(dt, hand);
+        } else {
+            self.lab.advance(dt, s);
+        }
         let messages = self.lab.take_messages();
         if let Some(pad) = &mut self.pad {
             for m in &messages {

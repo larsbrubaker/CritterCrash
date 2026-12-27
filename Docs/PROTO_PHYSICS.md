@@ -38,14 +38,28 @@ Not a copy of any film or show's walker. It is a **hex nut with a face** (`spide
 
 ## 3. Controls
 
-| Input | Touch screen (landscape) | Phone as controller | Desktop keys |
+**On a phone's own screen, one hand** (`steer.rs`). The STEER button, top right, turns from
+THUMB to TILT to STICKS, so the three can be compared on one course.
+
+| Move | Thumb | Tilt |
+|---|---|---|
+| Walk; held at full, it speeds up | Drag anywhere. The place it is measured from trails after the thumb | Lean the phone, measured from how it was held when tilt was chosen (AGAIN measures it afresh) |
+| Pounce (the dash) | Flick | Flick |
+| Wind up, then slam | Hold still, or put down a second finger; let go | Hold the screen; let go |
+
+The spider turns to face the way it is sent, turning back at speed slides, and the camera keeps
+looking along the course, so walking back shows its face.
+
+**With two sticks** (STICKS, a phone as the controller, or the keys):
+
+| Input | Touch screen (STICKS) | Phone as controller | Desktop keys |
 |---|---|---|---|
 | Left legs drive | Left thumb up/down | Left stick | W / S |
 | Right legs drive | Right thumb up/down | Right stick | I / K (or Up / Down) |
 | Sticks apart / together | Thumbs outward / inward | the same | A + L / D + J |
 | Start again | AGAIN, top corner | | R |
 
-On a touch screen a stick appears under each thumb wherever it lands on its half of the screen.
+With STICKS a stick appears under each thumb wherever it lands on its half of the screen.
 
 Stick sums: **drive** = (left y + right y) / 2, **turn** = (left y − right y) / 2, **spread** =
 (right x − left x) / 2 (apart is positive), **crab** = (left x + right x) / 2 (both to one side
@@ -120,6 +134,9 @@ times faster than real time, so what it learns is what the game runs.
 
 - The camera sits behind and above the spider and turns with it, smoothed, so the spider faces
   up the screen and the world turns.
+- Steered with one hand it does not turn: it keeps looking along the course, as the hand points
+  at the screen.
+- In an upright picture it stands further back (`upright`).
 - Its distance grows with speed, and it shakes a little with blows and smashes.
 
 ## 6. The course

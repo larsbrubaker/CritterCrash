@@ -35,12 +35,15 @@ impl Follow {
         self.ahead += (fast * t.look_ahead - self.ahead) * ease(t.zoom_follow);
     }
 
-    pub fn camera(&self, t: &CameraTuning, subject: Vec3) -> Camera {
+    /// The camera for a picture `aspect` wide per unit high: in an upright one it stands further
+    /// back, or the spider would fill it from side to side.
+    pub fn camera(&self, t: &CameraTuning, subject: Vec3, aspect: f32) -> Camera {
+        let distance = self.distance * Follow::upright(t, aspect);
         let forward = Vec2::from_angle(self.yaw);
         let target = subject + (forward * self.ahead).extend(0.0);
         let pitch = t.pitch_degrees.to_radians();
-        let back = forward * (-self.distance * pitch.cos());
-        let eye = target + Vec3::new(back.x, back.y, self.distance * pitch.sin());
+        let back = forward * (-distance * pitch.cos());
+        let eye = target + Vec3::new(back.x, back.y, distance * pitch.sin());
         Camera {
             eye,
             target,
@@ -50,7 +53,12 @@ impl Follow {
         }
     }
 
-    pub fn distance(&self) -> f32 {
-        self.distance
+    fn upright(t: &CameraTuning, aspect: f32) -> f32 {
+        1.0 + (t.upright - 1.0) * ((1.0 - aspect) * 2.0).clamp(0.0, 1.0)
+    }
+
+    /// How far back it stands, for that picture.
+    pub fn distance(&self, t: &CameraTuning, aspect: f32) -> f32 {
+        self.distance * Follow::upright(t, aspect)
     }
 }

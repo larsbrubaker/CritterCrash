@@ -21,12 +21,32 @@ use crate::effects::Effects;
 use crate::moves::{Moves, Sticks, Trick};
 use crate::rig::{Pose, Rig};
 use crate::room::{colors, Kind, Room};
+use crate::steer::Hand;
 use crate::tuning::Tuning;
 
 /// Seconds of one physics step.
 pub const STEP: f32 = 1.0 / 120.0;
 /// The most steps one frame runs, so a stall does not spiral.
 const MOST_STEPS: u32 = 16;
+
+/// What steers the spider: two sticks, or one hand.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Input {
+    Sticks(Sticks),
+    Hand(Hand),
+}
+
+impl From<Sticks> for Input {
+    fn from(s: Sticks) -> Input {
+        Input::Sticks(s)
+    }
+}
+
+impl From<Hand> for Input {
+    fn from(h: Hand) -> Input {
+        Input::Hand(h)
+    }
+}
 
 /// How the run stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -149,29 +169,43 @@ impl Lab {
         self.stood = [false; 6];
     }
 
-    /// Runs the lab on by `dt` seconds with the sticks held as `sticks`.
-    pub fn advance(&mut self, dt: f32, sticks: Sticks) {
-        self.sticks = sticks;
+    /// Runs the lab on by `dt` seconds steered by `input`.
+    pub fn advance(&mut self, dt: f32, input: impl Into<Input>) {
+        let input = input.into();
+        self.sticks = match input {
+            Input::Sticks(s) => s,
+            Input::Hand(_) => Sticks::default(),
+        };
         let dt = dt.clamp(0.0, 0.25);
         self.owed = (self.owed + dt).min(STEP * MOST_STEPS as f32);
         while self.owed >= STEP {
             self.owed -= STEP;
-            self.step(sticks);
+            self.step(input);
         }
         self.effects.update(dt);
         self.shake *= (-6.0 * dt).exp();
     }
 
     /// One physics step.
-    pub fn step(&mut self, sticks: Sticks) {
+    pub fn step(&mut self, input: impl Into<Input>) {
+        let input = input.into();
         self.time += STEP;
-        let pushing = sticks.left.length() + sticks.right.length() > 0.2;
+        let pushing = match input {
+            Input::Sticks(s) => s.left.length() + s.right.length() > 0.2,
+            Input::Hand(h) => h.toward.length() > 0.1 || h.wind,
+        };
         self.run.started |= pushing;
         if self.run.started && self.run.finished.is_none() {
             self.run.clock += STEP;
         }
         let speed = self.forward_speed();
-        let (cmd, started) = self.moves.read(sticks, STEP, speed, &self.tuning);
+        let (cmd, started) = match input {
+            Input::Sticks(s) => self.moves.read(s, STEP, speed, &self.tuning),
+            Input::Hand(h) => {
+                let yaw = self.heading();
+                self.moves.answer(h, STEP, yaw, speed, &self.tuning)
+            }
+        };
         if let Some(t) = started {
             self.last_trick = Some((t, self.time));
             self.messages.push(format!("trick:{}", t.name()));
@@ -183,8 +217,12 @@ impl Lab {
         self.world.step(STEP, self.tuning.solver.sub_steps);
 
         let hull = self.rig.hull_pose(&self.world);
-        let f = hull.turn * Vec3::X;
-        let yaw = f.y.atan2(f.x);
+        // Two sticks steer from the spider's own seat, so the camera turns with it. One hand
+        // points at the screen, so the camera keeps looking along the course.
+        let yaw = match input {
+            Input::Sticks(_) => self.heading(),
+            Input::Hand(_) => 0.0,
+        };
         self.follow
             .update(&self.tuning.camera, STEP, yaw, self.forward_speed());
         self.notice_blows(&hull, started);
@@ -325,6 +363,12 @@ impl Lab {
             self.notice = Some(("FELL! BACK TO THE CHECKPOINT", self.time));
             self.respawn();
         }
+    }
+
+    /// The way the hull faces across the ground, radians from +x.
+    pub fn heading(&self) -> f32 {
+        let f = self.rig.hull_pose(&self.world).turn * Vec3::X;
+        f.y.atan2(f.x)
     }
 
     /// The hull's speed along its heading, metres a second.

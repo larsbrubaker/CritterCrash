@@ -2,12 +2,14 @@
 //!
 //! - speed lines racing in from the edges while the spider runs flat out or dashes;
 //! - top left: the lab's name, and on a desktop the keys and the assist; on a touch screen the
-//!   corner button that starts the course again;
+//!   corner button that starts the course again, and on the right the one that changes how it is
+//!   steered;
 //! - top centre: the clock, what has been smashed and popped;
 //! - the trick's name as it starts, and a notice (a checkpoint, a fall) under it;
 //! - bottom centre: the speed and the gear;
-//! - the sticks: on a touch screen a ring under each thumb (or a hint where a thumb goes), on
-//!   a desktop both sticks as rings in the bottom corners;
+//! - on a touch screen steered with one hand, what the hand can do, until the run is under way;
+//! - the sticks, where there are two: on a touch screen a ring under each thumb (or a hint where a
+//!   thumb goes), on a desktop both sticks as rings in the bottom corners;
 //! - top right, on a desktop: the QR code a phone scans to become the controller, or that it
 //!   is connected;
 //! - at the goal: the time and the run's numbers.
@@ -17,6 +19,7 @@ use agg_gui::Color;
 use glam::Vec2;
 
 use crate::moves::Trick;
+use crate::steer::Steering;
 use crate::view::{LabState, CORNER};
 
 const CYAN: Color = Color::rgba(0.22, 0.91, 1.0, 1.0);
@@ -46,6 +49,60 @@ fn banner(ctx: &mut dyn DrawCtx, s: &str, cx: f64, y: f64, size: f64, color: Col
     let off = (size / 16.0).max(1.5);
     text(ctx, s, x + off, y - off, size, INK);
     text(ctx, s, x, y, size, color);
+}
+
+/// A `banner` no wider than a picture `w` wide.
+fn fitted(ctx: &mut dyn DrawCtx, s: &str, w: f64, y: f64, size: f64, color: Color) {
+    let wide = text_width(ctx, s, size).max(1.0);
+    let size = size * (0.92 * w / wide).min(1.0);
+    banner(ctx, s, w / 2.0, y, size, color);
+}
+
+/// A corner button on a touch screen, its square's left edge at `x`: a label, and a smaller line
+/// over it if it has one.
+fn corner(ctx: &mut dyn DrawCtx, x: f64, h: f64, over: Option<&str>, label: &str) {
+    let c = CORNER as f64;
+    ctx.set_fill_color(faded(INK, 0.35));
+    ctx.begin_path();
+    ctx.rounded_rect(x + 8.0, h - c + 8.0, c - 16.0, c - 16.0, 12.0);
+    ctx.fill();
+    let (cx, cy) = (x + c / 2.0, h - c / 2.0);
+    match over {
+        Some(over) => {
+            banner(ctx, over, cx, cy + 6.0, 10.0, PAPER);
+            banner(ctx, label, cx, cy - 12.0, 13.0, CYAN);
+        }
+        None => banner(ctx, label, cx, cy - 5.0, 13.0, PAPER),
+    }
+}
+
+/// What one hand can do, over the lower part of the screen until the run is under way.
+fn lesson(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
+    if s.tilt_missing() {
+        fitted(ctx, "tap the screen to allow tilt", w, h * 0.27, 20.0, GOLD);
+        return;
+    }
+    if s.lab.run.clock > 4.0 {
+        return;
+    }
+    let walk = if s.steering == Steering::Tilt {
+        "tilt to walk"
+    } else {
+        "drag anywhere to walk"
+    };
+    let lines = [
+        walk,
+        "flick to pounce",
+        "hold still to wind up, let go to slam",
+    ];
+    // Held sideways there is room across for one line, and none under the spider for three.
+    if w > h {
+        fitted(ctx, &lines.join("   ·   "), w, 64.0, 16.0, PAPER);
+        return;
+    }
+    for (k, line) in lines.iter().enumerate() {
+        fitted(ctx, line, w, h * 0.2 - 26.0 * k as f64, 18.0, PAPER);
+    }
 }
 
 /// A stick as a ring and its knob, the knob `at` (each -1..1) from the centre.
@@ -179,13 +236,9 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     }
 
     if touch {
-        // The corner button.
-        let c = CORNER as f64;
-        ctx.set_fill_color(faded(INK, 0.35));
-        ctx.begin_path();
-        ctx.rounded_rect(8.0, h - c + 8.0, c - 16.0, c - 16.0, 12.0);
-        ctx.fill();
-        banner(ctx, "AGAIN", c / 2.0, h - c / 2.0 - 5.0, 13.0, PAPER);
+        corner(ctx, 0.0, h, None, "AGAIN");
+        let right = w - CORNER as f64;
+        corner(ctx, right, h, Some("STEER"), s.steering.name());
     } else {
         text(ctx, "SPIDER LAB", pad, h - pad - 18.0, 20.0, INK);
         let assist = format!(
@@ -217,19 +270,20 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     if let Some((trick, ago)) = lab.last_trick() {
         if ago < 0.9 {
             let size = 52.0 * (1.0 + 0.3 * (1.0 - (ago / 0.12).min(1.0) as f64));
-            banner(
-                ctx,
-                &format!("{}!", trick.name()),
-                cx,
-                h * 0.72,
-                size,
-                CORAL,
-            );
+            // One hand's moves go by the names it was taught.
+            let name = match trick {
+                Trick::Dash if s.one_hand() => "POUNCE",
+                Trick::Rear if s.one_hand() => "WIND UP",
+                _ => trick.name(),
+            };
+            // Clear of the clock on a low screen.
+            let y = (h * 0.72).min(h - pad - 118.0);
+            fitted(ctx, &format!("{name}!"), w, y, size, CORAL);
         }
     }
     if let Some((notice, ago)) = lab.notice() {
         if ago < 1.6 {
-            banner(ctx, notice, cx, h * 0.62, 22.0, CYAN);
+            fitted(ctx, notice, w, h * 0.62, 22.0, CYAN);
         }
     }
 
@@ -248,7 +302,9 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
 
     // The sticks.
     let sticks = lab.sticks();
-    if touch {
+    if s.one_hand() {
+        lesson(ctx, s, w, h);
+    } else if touch {
         let reach = s.reach();
         let hints = [
             Vec2::new(s.size.x * 0.16, s.size.y * 0.3),

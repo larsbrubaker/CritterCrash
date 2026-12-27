@@ -14,10 +14,16 @@
 //! | Jump | snapped apart and let go within a window |
 //! | Hunker | held together |
 //! | Spin | one snapped forward and the other back |
+//!
+//! One hand (`steer::Hand`) asks for less and gets it more simply (`Moves::answer`): it says
+//! which way to go and the spider turns to face it as it goes, a flick is the dash (a pounce), a
+//! hold is the rear-up and letting go is the slam. Turning back at speed slides by itself.
 
 use glam::Vec2;
 
 use crate::controller::{Arms, Command};
+use crate::ik::wrap;
+use crate::steer::Hand;
 use crate::tuning::Tuning;
 
 /// The two sticks, each -1..1: x right, y forward.
@@ -116,6 +122,9 @@ pub struct Moves {
     hunkering: bool,
     /// When rearing last ended (a slam may follow within a window).
     reared_until: f32,
+    /// A pounce asked for and not yet begun, and the way of the one running (world frame).
+    pounce: Option<Vec2>,
+    aim: Vec2,
 }
 
 impl Moves {
@@ -219,12 +228,116 @@ impl Moves {
         self.hunkering = hunker;
 
         // The plain walk, then the trick on top.
-        let top = d.walk_speed + self.gear * (m.gear_speed - d.walk_speed);
+        let top = self.top_speed(t);
         let mut c = Command {
             velocity: Vec2::new(s.drive() * top, -s.crab() * d.crab_speed),
             yaw_rate: -s.turn() * d.turn_rate.to_radians(),
             ..Command::default()
         };
+        self.perform(&mut c, t);
+        (c, started)
+    }
+
+    /// The top speed in the gear it is in.
+    fn top_speed(&self, t: &Tuning) -> f32 {
+        t.drive.walk_speed + self.gear * (t.moves.gear_speed - t.drive.walk_speed)
+    }
+
+    /// Asks for a pounce the way `way` on the screen (x right, y up).
+    pub fn pounce(&mut self, way: Vec2) {
+        self.pounce = Some(on_ground(way).normalize_or_zero());
+    }
+
+    /// The command for this step from one hand, and the trick that started on it, if any. `yaw`
+    /// is the hull's heading and `speed` its forward speed.
+    pub fn answer(
+        &mut self,
+        hand: Hand,
+        dt: f32,
+        yaw: f32,
+        speed: f32,
+        t: &Tuning,
+    ) -> (Command, Option<Trick>) {
+        self.now += dt;
+        let now = self.now;
+        let (m, h) = (&t.moves, &t.hand);
+        if self.active.is_some_and(|(_, end)| now >= end) {
+            self.active = None;
+        }
+        let way = on_ground(hand.toward);
+        let size = way.length();
+        let running = self.active.map(|(trick, _)| trick);
+
+        let begin = if hand.wind && running.is_none() {
+            Some((Trick::Rear, f32::INFINITY))
+        } else if !hand.wind && running == Some(Trick::Rear) {
+            Some((Trick::Slam, m.slam_time))
+        } else if self.pounce.is_some() && running != Some(Trick::Dash) {
+            self.aim = self.pounce.unwrap_or_default();
+            Some((Trick::Dash, m.dash_time))
+        } else if running.is_none()
+            && self.gear > 0.5
+            && speed > t.drive.walk_speed
+            && way.dot(Vec2::from_angle(yaw)) < -0.5
+        {
+            Some((Trick::Slide, m.slide_time))
+        } else {
+            None
+        };
+        self.pounce = None;
+        if let Some((trick, length)) = begin {
+            self.active = Some((trick, now + length));
+            self.began = now;
+        }
+
+        self.gear = if size > m.full && self.active() != Some(Trick::Slide) {
+            (self.gear + dt / m.gear_time).min(1.0)
+        } else {
+            (self.gear - dt * 3.0).max(0.0)
+        };
+
+        // The way it goes and faces: the hand's, or the pounce's while that lasts.
+        let pouncing = self.active() == Some(Trick::Dash);
+        let (way, top, side) = if pouncing {
+            (self.aim, m.dash_speed, h.pounce_side)
+        } else {
+            (way, self.top_speed(t), t.drive.crab_speed)
+        };
+        let mut c = Command::default();
+        let mut facing = 1.0;
+        if way.length() > 0.01 {
+            let off = wrap(way.y.atan2(way.x) - yaw);
+            facing = off.cos().max(0.0);
+            // Nearly there is there, and the hull then holds its heading.
+            if off.abs() > 0.03 {
+                let most = h.turn_rate.to_radians();
+                c.yaw_rate = (off * h.turn_gain).clamp(-most, most);
+            }
+            // It sets off at once, whichever way it faces, but it is slower going sideways or
+            // back than ahead.
+            let ahead = if off.cos() > 0.0 {
+                top
+            } else {
+                t.drive.walk_speed
+            };
+            let fastest = 1.0 / Vec2::new(off.cos() / ahead, off.sin() / side).length();
+            c.velocity = Vec2::from_angle(off) * (fastest * way.length());
+        }
+        let (velocity, yaw_rate) = (c.velocity, c.yaw_rate);
+        self.perform(&mut c, t);
+        if pouncing {
+            c.velocity = velocity;
+            c.yaw_rate = yaw_rate;
+            // The jet is on its back: it burns only as far as it faces the way it goes.
+            c.thrust *= facing;
+        }
+        (c, begin.map(|(trick, _)| trick))
+    }
+
+    /// Lays the running trick over the plain walk `c`.
+    fn perform(&self, c: &mut Command, t: &Tuning) {
+        let m = &t.moves;
+        let now = self.now;
         if let Some((trick, _)) = self.active {
             match trick {
                 Trick::Dash => {
@@ -282,6 +395,10 @@ impl Moves {
                 }
             }
         }
-        (c, started)
     }
+}
+
+/// A way on the screen as a way over the ground, the camera looking along the course (+x).
+fn on_ground(way: Vec2) -> Vec2 {
+    Vec2::new(way.y, -way.x)
 }

@@ -92,6 +92,19 @@
     "far_speed": 6.0,
     "turn_follow": 4.0,
     "zoom_follow": 2.0,
-    "look_ahead": 4.0
+    "look_ahead": 4.0,
+    "upright": 1.35
+  },
+  "hand": {
+    "dead": 0.15,
+    "still": 0.25,
+    "hold_time": 0.28,
+    "flick_reach": 0.7,
+    "flick_time": 0.1,
+    "tilt_dead": 3.0,
+    "tilt_full": 16.0,
+    "turn_gain": 5.0,
+    "turn_rate": 220.0,
+    "pounce_side": 3.0
   }
 }

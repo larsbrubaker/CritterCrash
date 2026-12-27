@@ -230,9 +230,9 @@ fn marks(lab: &Lab, out: &mut Vec<Instance>) {
 }
 
 /// The scene for a picture `aspect` wide per unit high.
-pub fn scene(lab: &Lab, _aspect: f32) -> Scene {
+pub fn scene(lab: &Lab, aspect: f32) -> Scene {
     let hull = lab.rig.hull_pose(&lab.world);
-    let mut camera = lab.follow.camera(&lab.tuning.camera, hull.at);
+    let mut camera = lab.follow.camera(&lab.tuning.camera, hull.at, aspect);
     // A blow shakes the picture: a quick wobble of where the camera stands.
     let shake = lab.shake() * 0.35;
     let t = lab.time();
@@ -242,7 +242,7 @@ pub fn scene(lab: &Lab, _aspect: f32) -> Scene {
 
     let mut instances = Vec::new();
     clouds(lab, &mut instances);
-    let reach = (lab.follow.distance() * 2.4).max(34.0);
+    let reach = (lab.follow.distance(&lab.tuning.camera, aspect) * 2.4).max(34.0);
     course(lab, hull.at, reach, &mut instances);
     marks(lab, &mut instances);
     rollers(lab, &mut instances);

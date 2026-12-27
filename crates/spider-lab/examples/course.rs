@@ -2,11 +2,13 @@
 //! back to the centre line, a dash at whatever stops it, a jump off the ledge) and prints how it goes every two seconds:
 //! where the hull is, the checkpoint, what was smashed and popped, the falls, and the time at
 //! the goal. For checking that every part of the course can be passed:
-//! `cargo run -p spider-lab --example course [stick] [seconds] [checkpoint to start from]`
-//! (LAB_JSON names another tuning file to try).
+//! `cargo run -p spider-lab --example course [stick] [seconds] [checkpoint to start from] [hand]`
+//! With `hand` it drives as one thumb does: it points along the course, and flicks (a pounce) off
+//! the ledge and at whatever stops it. (LAB_JSON names another tuning file to try).
 
 use glam::{Vec2, Vec3};
 use spider_lab::lab::STEP;
+use spider_lab::steer::Hand;
 use spider_lab::{Lab, Sticks, Tuning};
 
 /// Steps between printed lines.
@@ -19,6 +21,7 @@ fn main() {
         .map_or(0.8, |a| a.parse().expect("a stick value"));
     let seconds: f32 = args.next().map_or(90.0, |a| a.parse().expect("seconds"));
     let from: usize = args.next().map_or(0, |a| a.parse().expect("a checkpoint"));
+    let one_hand = args.next().is_some_and(|a| a == "hand");
     let mut lab = Lab::new(match std::env::var("LAB_JSON") {
         Ok(p) => {
             Tuning::parse(&std::fs::read_to_string(p).expect("LAB_JSON reads")).expect("parses")
@@ -67,7 +70,17 @@ fn main() {
                 right: Vec2::new(0.0, y),
             };
         }
-        lab.step(sticks);
+        if one_hand {
+            if jump_until == t + 0.1 || ram_from == t {
+                lab.moves.pounce(Vec2::Y);
+            }
+            lab.step(Hand {
+                toward: Vec2::new((0.3 * p.at.y).clamp(-0.6, 0.6), push).clamp_length_max(1.0),
+                wind: false,
+            });
+        } else {
+            lab.step(sticks);
+        }
         if k % EVERY == 0 || lab.run.finished.is_some() {
             println!(
                 "{t:5.1}s  at ({:6.2},{:6.2},{:5.2})  yaw {:6.1}°  checkpoint {}  smashed {}  popped {}  falls {}",

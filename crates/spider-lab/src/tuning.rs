@@ -19,6 +19,7 @@ pub struct Tuning {
     pub rollers: RollerTuning,
     pub feel: FeelTuning,
     pub camera: CameraTuning,
+    pub hand: HandTuning,
 }
 
 /// The hull: a flat hexagonal prism.
@@ -260,6 +261,30 @@ pub struct CameraTuning {
     pub zoom_follow: f32,
     /// How far ahead of the spider it looks, metres at the top speed.
     pub look_ahead: f32,
+    /// How much further back it stands in a window half as wide as it is high.
+    pub upright: f32,
+}
+
+/// One hand's steering (`steer`) and how the spider answers it.
+#[derive(Clone, Debug, Deserialize)]
+pub struct HandTuning {
+    /// The first part of a full push that asks for nothing.
+    pub dead: f32,
+    /// How far a finger may stray and still be holding still, in reaches, and how long it must.
+    pub still: f32,
+    pub hold_time: f32,
+    /// A flick: this far, in reaches, in the last `flick_time` seconds on the screen.
+    pub flick_reach: f32,
+    pub flick_time: f32,
+    /// The lean that asks for nothing, and for a full push, degrees.
+    pub tilt_dead: f32,
+    pub tilt_full: f32,
+    /// How fast it turns to face the way it is sent: its rate for each radian it is off (per
+    /// second), and at the most, degrees a second.
+    pub turn_gain: f32,
+    pub turn_rate: f32,
+    /// How fast a pounce may carry it sideways while it is still turning, metres a second.
+    pub pounce_side: f32,
 }
 
 impl Tuning {

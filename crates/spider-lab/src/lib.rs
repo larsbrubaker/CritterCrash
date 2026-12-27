@@ -11,6 +11,7 @@
 //! - `controller`: what makes the rig walk: the gait, and the legs' joints pushing the ground.
 //! - `share`: the push each standing foot makes, from what the whole spider needs.
 //! - `moves`: two sticks to a command for the legs, and the tricks read from them.
+//! - `steer`: one thumb, or the tilt of the device, to the way to go.
 //! - `room`: the course: islands, things to break, a bridge, rollers, a seesaw, the goal.
 //! - `effects`: dust, shards and sparks, for the eye.
 //! - `camera`: the camera that turns with the spider and pulls back with speed.
@@ -32,6 +33,7 @@ pub mod rig;
 pub mod room;
 pub mod share;
 pub mod spider;
+pub mod steer;
 pub mod tuning;
 pub mod view;
 
