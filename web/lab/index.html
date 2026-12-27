@@ -38,6 +38,11 @@
   } catch (error) {
     status.textContent = 'The lab could not start: ' + error;
   }
+  // The menu every Great Friends Games game has, with the way back to the site. The lab plays
+  // the same without it.
+  import('https://greatfriendsgames.com/js/game-menu.js')
+    .then((menu) => menu.addGameMenu('obliterhex'))
+    .catch(() => {});
 </script>
 </body>
 </html>
