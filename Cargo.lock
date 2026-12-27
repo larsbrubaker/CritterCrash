@@ -1065,29 +1065,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gfg-combat"
-version = "0.1.0"
-dependencies = [
- "gfg-math",
- "serde",
-]
-
-[[package]]
-name = "gfg-drive"
-version = "0.1.0"
-dependencies = [
- "gfg-math",
- "serde",
-]
-
-[[package]]
-name = "gfg-math"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
 name = "gfg-scene"
 version = "0.1.0"
 dependencies = [
@@ -2113,44 +2090,6 @@ dependencies = [
  "objc2 0.5.3",
  "objc2-core-location",
  "objc2-foundation 0.2.2",
-]
-
-[[package]]
-name = "obliterhex"
-version = "0.1.0"
-dependencies = [
- "agg-gui",
- "gfg-anim",
- "gfg-combat",
- "gfg-drive",
- "gfg-math",
- "gfg-scene",
- "glam",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "obliterhex-native"
-version = "0.1.0"
-dependencies = [
- "agg-gui",
- "agg-gui-shell",
- "gfg-drive",
- "obliterhex",
- "web-time",
-]
-
-[[package]]
-name = "obliterhex-web"
-version = "0.1.0"
-dependencies = [
- "agg-gui",
- "agg-gui-web-shell",
- "agg-gui-wgpu",
- "obliterhex",
- "wasm-bindgen",
- "web-time",
 ]
 
 [[package]]

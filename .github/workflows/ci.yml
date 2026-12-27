@@ -1,7 +1,7 @@
 # CI for ObliterHex, against the pinned submodules:
 #   gates   scripts/gates.sh on every push to main and every pull request.
-#   deploy  on a push to main, once the gates pass: web/deploy.sh builds the browser game and the
-#           spider lab, deploys them to https://obliterhex.com and checks the live site answers
+#   deploy  on a push to main, once the gates pass: web/deploy.sh builds the spider lab, deploys the
+#           site to https://obliterhex.com and checks the live site answers
 #           with this commit (https://obliterhex.com/version.txt). Pushes deploy one at a time, in
 #           order; when several wait, only the newest goes out.
 # The deploy needs two repository secrets, CLOUDFLARE_API_TOKEN (a token that may edit Workers

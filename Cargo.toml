@@ -1,9 +1,9 @@
-# ObliterHex: a hexapod tank game for phones held upright, on the shared Great Friends Games
-# engine (GFG-Engine). Docs/PLAN.md is the plan.
+# ObliterHex: a toon-shaded physics game about a six-legged spider, on the shared Great Friends
+# Games engine (GFG-Engine). Docs/design/index.html is the plan.
 #
-# Members, each under crates/: the game (obliterhex: its data, its simulation, the scene it
-# draws and the view that takes the player's hands), its browser shell (obliterhex-web, a wasm
-# cdylib that web/build.sh builds) and its desktop shell (obliterhex-native, for development).
+# Members, each under crates/, are the spider lab, the prototype the game grows from
+# (Docs/PROTO_PHYSICS.md): the lab itself, its desktop window, its page in a browser (a wasm
+# cdylib that web/build.sh builds) and the phone link.
 #
 # GFG-Engine and our libraries are submodules reached through libs/, links that
 # `scripts/setup.sh` makes (to working checkouts beside this repository when there are any). The
@@ -13,11 +13,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/obliterhex",
-    "crates/obliterhex-web",
-    "crates/obliterhex-native",
-    # The physics prototype (Docs/PROTO_PHYSICS.md): the spider lab, its window, its page in a
-    # browser, and the phone link.
     "crates/spider-lab",
     "crates/spider-pad",
     "crates/spider-lab-native",
@@ -39,12 +34,8 @@ unimplemented = "deny"
 undocumented_unsafe_blocks = "deny"
 
 [workspace.dependencies]
-obliterhex = { path = "crates/obliterhex" }
-gfg-math = { path = "libs/GFG-Engine/crates/gfg-math" }
-gfg-drive = { path = "libs/GFG-Engine/crates/gfg-drive" }
 gfg-scene = { path = "libs/GFG-Engine/crates/gfg-scene" }
 gfg-anim = { path = "libs/GFG-Engine/crates/gfg-anim" }
-gfg-combat = { path = "libs/GFG-Engine/crates/gfg-combat" }
 spider-lab = { path = "crates/spider-lab" }
 spider-pad = { path = "crates/spider-pad" }
 box3d-rust = { path = "libs/box3d-rust", version = "0.5.0" }
@@ -80,9 +71,6 @@ codegen-units = 1
 opt-level = "z"
 debug = false
 strip = "symbols"
-
-[profile.wasm-release.package.obliterhex]
-opt-level = 3
 
 [profile.wasm-release.package.gfg-scene]
 opt-level = 3

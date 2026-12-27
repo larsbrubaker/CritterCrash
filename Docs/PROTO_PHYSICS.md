@@ -148,8 +148,8 @@ and popped, the falls, the trick's name as it starts, and the run's result at th
 - Its general parts move to GFG-Engine: a physics walker (legs that push, on Box3D, fed by
   `gfg_anim::Gait`), a two-stick and combo reader in `gfg-drive`, the effects, and the phone
   pad link. The cel shading and `Gait::stand_at` are already there.
-- `Docs/PLAN.md` and `Docs/HEXAPOD.md` are rewritten for it. The M1 swarm fight is either kept
-  as a mode or dropped.
+- Decided 2026-12-26: we keep it. The game is built around it (`Docs/design/index.html`), and the
+  tank game it was tested against is gone.
 
 ## 9. Where it lives
 
@@ -163,8 +163,8 @@ and popped, the falls, the trick's name as it starts, and the run's result at th
 The lab also runs in a browser, at `obliterhex.com/lab/`, with a phone as its controller from
 anywhere, not only the home network.
 
-- `crates/spider-lab-web` is the lab's browser shell (a wasm build, like `obliterhex-web`).
-  `web/build.sh lab` builds it into `web/lab/pkg`, beside `web/lab/index.html`.
+- `crates/spider-lab-web` is the lab's browser shell (a wasm build).
+  `web/build.sh` builds it into `web/lab/pkg`, beside `web/lab/index.html`.
 - A game in a browser cannot serve the controller page, so the site relays: the game makes a
   room code (eight characters from the browser's cryptographic random numbers, kept for the
   life of the tab), opens `wss://obliterhex.com/pad/ws/<room>?role=host`, and shows a QR code of
@@ -177,6 +177,6 @@ anywhere, not only the home network.
 - The game tells the phone what happens (`trick:SLAM`, `hit:0.42`, `smash`, `goal`), and the
   phone buzzes a pattern for each and shows it. iOS Safari cannot vibrate, so there the screen
   glows instead.
-- To try it on this machine: `web/build.sh lab`, then `npx wrangler@4 dev --ip 0.0.0.0` in
+- To try it on this machine: `web/build.sh`, then `npx wrangler@4 dev --ip 0.0.0.0` in
   `web/`, and open `http://<this computer's address>:8787/lab/`. `web/test-relay.sh` tests the
   relay the same way, with a game and phones made of Node sockets.

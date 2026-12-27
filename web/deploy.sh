@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the browser game and the spider lab (web/build.sh), deploys this folder (the front
-# page, the game at /play/ and the lab at /lab/), with the pad
+# Builds the spider lab (web/build.sh), deploys this folder (the front page and the lab at /lab/,
+# where /play/ also leads for now: web/_redirects), with the pad
 # relay Worker (web/worker/relay.mjs), to https://obliterhex.com on Cloudflare
 # (web/wrangler.toml), and then checks the live site answers with this build.
 #
@@ -34,7 +34,13 @@ if [ "$live" != "$stamp" ]; then
   echo "The live site does not answer with this build: $site/version.txt says '$live', not '$stamp'." >&2
   exit 1
 fi
-for path in / /play/ /lab/ /lab/pad/ /pkg/obliterhex_web_bg.wasm /lab/pkg/spider_lab_web_bg.wasm; do
+for path in / /lab/ /lab/pad/ /lab/pkg/spider_lab_web_bg.wasm; do
   curl -fsS -o /dev/null "$site$path" || { echo "The live site does not serve $path." >&2; exit 1; }
 done
+# An address that is not a file answers with the front page, so ask where /play/ leads.
+leads="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$site/play/")"
+if [ "$leads" != "302 $site/lab/" ]; then
+  echo "The live site's /play/ does not lead to the lab: it answers '$leads'." >&2
+  exit 1
+fi
 echo "Live at $site: build $stamp."

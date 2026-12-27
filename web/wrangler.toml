@@ -1,9 +1,9 @@
-# obliterhex.com on Cloudflare: the front page, the browser game (/play/) and the spider lab
-# (/lab/) as static files from this folder (Workers static assets), plus one small Worker, the
+# obliterhex.com on Cloudflare: the front page and the spider lab (/lab/, where
+# /play/ also leads for now: _redirects) as static files from this folder (Workers static assets), plus one small Worker, the
 # pad relay (worker/relay.mjs), which joins the lab in a browser to the phone that steers it.
 # Only /pad/ws/* reaches the Worker before the static files; every other address is served from
 # the files as before.
-# `web/deploy.sh` builds web/pkg and web/lab/pkg, deploys and checks the live site; CI runs it
+# `web/deploy.sh` builds web/lab/pkg, deploys and checks the live site; CI runs it
 # on every push to main (.github/workflows/ci.yml).
 # The platform plan (GreatFriendsGames/Docs/PLATFORM.md, "Releasing a game") later moves game
 # builds to R2 with staging and production pointers; until then a deploy is this folder.

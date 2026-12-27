@@ -4,13 +4,9 @@ ObliterHex plays on greatfriendsgames.com and obliterhex.com. The platform it us
 cloud saves, leaderboards, rooms and QR codes, peer-to-peer play, hosting, staging and releases)
 is designed once for every game, in the GreatFriendsGames repository's `Docs/PLATFORM.md`.
 
-What is ObliterHex's own:
+What is ObliterHex's own (planned; none of it is built yet):
 
-- **Join links** use its domain: `obliterhex.com/j/CODE` opens the game straight into a friend's
-  room.
-- **Co-op** is 2 to 4 players in the host's world, deterministic lockstep with rollback; each
-  player keeps what they earn in their own save.
-- **Leaderboards**: fastest Warden kills and the endless Overmind Surge, verified by replaying the
-  run's commands.
-- **Releases** go to staging on every merge to `main`, and to players only when promoted
-  (the platform doc's "Releasing a game").
+- **Playing together** is for one big screen with phones as controllers, or a phone each. The modes
+  are in `Docs/design/index.html`.
+- **Phone controllers**: the lab still uses its own relay (`web/worker`, `crates/spider-pad`) until
+  the engine's `gfg-pad` takes over.

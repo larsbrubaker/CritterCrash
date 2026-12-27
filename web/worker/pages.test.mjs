@@ -1,10 +1,10 @@
 // Checks the web folder's hand-written pages and JavaScript, since nothing else compiles them:
-// that the front page, the game and the lab are joined up, the script inside the controller
+// that the front page and the lab are joined up, the script inside the controller
 // page (web/lab/pad/index.html, which the desktop game also serves) and the relay Worker's
 // files. Run by Node: `node --test web/worker/pages.test.mjs` (scripts/gates.sh does).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
@@ -32,17 +32,22 @@ test("the page and the relay agree on the room code and the close code", () => {
   assert.ok(page.includes("REPLACED = 4001") && rules.includes("REPLACED = 4001"), "the same close code");
 });
 
-test("the front page leads to the game and the lab, and the game loads its build", () => {
+test("the front page leads to the lab, and shows only pictures the site has", () => {
   const front = readFileSync(file("../index.html"), "utf8");
-  assert.match(front, /href="\.\/play\/"/, "a link into the game");
   assert.match(front, /href="\.\/lab\/"/, "a link into the spider lab");
+  const pictures = [...front.matchAll(/(?:src|href)="\.\/(img\/[^"]+)"/g)].map((match) => match[1]);
+  assert.ok(pictures.length > 1, "pictures");
+  for (const picture of pictures) assert.ok(existsSync(file(`../${picture}`)), picture);
   const scripts = [...front.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
   assert.equal(scripts.length, 1, "one script");
   new vm.Script(scripts[0], { filename: "index.html" });
-  // The game sits one folder down from the build web/build.sh writes to web/pkg.
-  const game = readFileSync(file("../play/index.html"), "utf8");
-  assert.match(game, /from '\.\.\/pkg\/obliterhex_web\.js'/, "the game's loader, one folder up");
-  assert.match(game, /href="\.\.\/"/, "a link back to the front page");
+});
+
+test("the old game's address leads to the lab, and the lab loads its build", () => {
+  const rules = readFileSync(file("../_redirects"), "utf8").split("\n").filter((line) => line && !line.startsWith("#"));
+  assert.deepEqual(rules, ["/play /lab/ 302", "/play/* /lab/ 302"]);
+  const lab = readFileSync(file("../lab/index.html"), "utf8");
+  assert.match(lab, /from '\.\/pkg\/spider_lab_web\.js'/, "the lab's loader, beside the page");
 });
 
 test("the relay Worker's files parse", () => {

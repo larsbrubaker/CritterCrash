@@ -1,43 +1,44 @@
 # ObliterHex
 
-A sci-fi arcade action game for phones (and tablets and desktops) in the browser. Pilot a
-six-legged hexapod tank: walk it with a joystick, let its weapons fire on their own, haul salvage
-home, upgrade, and push into new territory. It is the first game on **greatfriendsgames.com**, built on
-the shared Great Friends Games engine (GFG-Engine) in Rust, being split out of [XRPG](../XRPG).
+A toon-shaded physics game in the browser, for phones, tablets and desktops. You are a loose hex
+nut on six real legs. Everything is held up by gold bolts: pop one, bring the thing down, and walk
+across the wreck. It is built in Rust on the shared Great Friends Games engine (GFG-Engine) and
+belongs to **greatfriendsgames.com**.
 
-Status: **M1, the fight, works.** The tank walks on six legs (a floating touch stick, WASD or
-the arrows, or a gamepad), and its body rises, sinks, pitches and rolls over them
-(GFG-Engine's `gfg_anim::legs`). The legs keep clear of each other: when the tank turns hard, it
-takes more and shorter steps. Its chin gun fires on its own at the red crawler swarm. A kill drops
-salvage, and the tank carries it home to the base to bank. The base heals the tank, and a wrecked
-tank is rebuilt there with its hold lost (GFG-Engine's `gfg_combat`). The tank and the crawler are
-Meshy models made from concept images, baked to `assets/meshes/` (see `art/`).
+Status: **the plan is approved, and the spider lab plays.** The plan is a page:
+[Docs/design/index.html](Docs/design/index.html). The lab (`Docs/PROTO_PHYSICS.md`) is the
+prototype the game grows from: a spider that stands and walks on six simulated legs, on one short
+course with a clock. The bolts, the levels and playing together are not built yet.
+
+The first ObliterHex, a tank that fought swarms and hauled salvage, was removed in December 2026.
+It is in git's history, up to commit `eb62c39`.
 
 ## Build and play
 
 ```bash
 git submodule update --init && scripts/setup.sh   # once: links libs/ to the engine and libraries
-web/build.sh && python3 -m http.server -d web 8080   # then open http://localhost:8080/play/
-cargo run -p obliterhex-native                        # or a desktop window
+web/build.sh && python3 -m http.server -d web 8080   # then open http://localhost:8080/lab/
+cargo run -p spider-lab-native                        # or a desktop window
 web/deploy.sh                                         # build, deploy to https://obliterhex.com and check it
 scripts/gates.sh                                      # fmt, clippy, tests, wasm: must pass to land
 ```
 
 | Crate | What it is |
 |---|---|
-| `crates/obliterhex` | The game: content (`assets/`), simulation, scene, the view widget |
-| `crates/obliterhex-web` | The browser shell |
-| `crates/obliterhex-native` | The desktop shell, with `--screenshot` for checking frames |
+| `crates/spider-lab` | The lab: world, legs, tricks, camera, course, look and HUD; its numbers are in `lab.json` |
+| `crates/spider-lab-web` | Its page in a browser |
+| `crates/spider-lab-native` | Its desktop window, which also serves the phone controller |
+| `crates/spider-pad` | The phone link |
 
 ## Deploying
 
 Every push to `main` deploys itself: once the gates pass, CI (`.github/workflows/ci.yml`) runs
-`web/deploy.sh`, which builds the game and the spider lab, deploys them to
+`web/deploy.sh`, which builds the spider lab, deploys the site to
 https://obliterhex.com and checks the live site answers with that commit.
 https://obliterhex.com/version.txt says which commit is live, and so does the front page's
-footer. The front page (`web/index.html`) says what the game is; the game is at
-https://obliterhex.com/play/ and the spider lab (`Docs/PROTO_PHYSICS.md`) at
-https://obliterhex.com/lab/.
+footer. The front page (`web/index.html`) says what the game is; the spider lab is at
+https://obliterhex.com/lab/. The old game's address, https://obliterhex.com/play/, leads there too
+(`web/_redirects`) until the new game takes it.
 
 CI signs in to Cloudflare with two repository secrets, set once:
 
@@ -54,8 +55,7 @@ Each command asks for the value, so it is never written in a file or a shell his
 
 | Doc | What's in it |
 |---|---|
-| [Docs/PLAN.md](Docs/PLAN.md) | The game, pillars, core loop, world, milestones, open decisions |
-| [Docs/HEXAPOD.md](Docs/HEXAPOD.md) | The tank: movement, automatic weapons, charge, shield |
-| [Docs/PROGRESSION.md](Docs/PROGRESSION.md) | Resources, upgrades, territories, pacing |
+| [Docs/design/index.html](Docs/design/index.html) | The plan: the game, its look, controls, levels, worlds, milestones |
+| [Docs/PROTO_PHYSICS.md](Docs/PROTO_PHYSICS.md) | The spider lab: how the walking works, controls, the course |
 | [Docs/ENGINE.md](Docs/ENGINE.md) | The shared engine for all our games: what goes in it, how we split it out of XRPG |
 | [Docs/PLATFORM.md](Docs/PLATFORM.md) | What ObliterHex uses of the Great Friends Games platform |

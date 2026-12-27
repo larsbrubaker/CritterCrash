@@ -1,28 +1,12 @@
 # art
 
-ObliterHex's art is made with GFG-Engine's art bridge, `gfg-art`, run here through
-`scripts/art.sh` (from the repository's root). The engine holds the tool and the Blender scripts
-every Great Friends game bakes with (`libs/GFG-Engine/crates/gfg-art/blender/`); this folder
-holds only ObliterHex's data:
+ObliterHex's concept pictures are Blender renders; their sources are in `Docs/design/source/`.
 
-- `bridge.json`: the tool's settings (image model, pinned Blender, reduce tolerance, Meshy's).
-- `generated/meshy/<item>/`: each model's recipe (`recipe.json`), its concept picture with its
-  origin record, and Meshy's full-detail `original.glb`, which stays on the machine that made it.
-- `generated/checks/`: each baked model rendered beside its original.
+This folder holds only `bridge.json`, the settings (image model, pinned Blender, Meshy) of
+GFG-Engine's art bridge, `gfg-art`, which `scripts/art.sh` runs from the repository's root. The
+game has no baked models at present.
 
-The game meshes go to `assets/meshes/`, each with its `.origin.json` record. A record names an
-engine script as `gfg-engine:crates/gfg-art/blender/<name>.py` with its sha256.
-
-## Recipes
-
-A concept picture, then Meshy's model from it (needs the OpenAI and Meshy keys):
-
-    scripts/art.sh image --prompt "<prompt>" --out art/generated/meshy/<item>/concept.png --env-file ../XRPG/.env
-    scripts/art.sh meshy generate --item <item> --env-file ../XRPG/.env
-
-The game mesh and its check picture (no key; Blender 5.3):
-
-    scripts/art.sh meshy bake --item <item> --out assets/meshes/<item>.glb
-    scripts/art.sh meshy check --item <item> --baked assets/meshes/<item>.glb
-
-The items are `tank_hull`, `tank_upper_leg`, `tank_lower_leg`, `tank_gun` and `crawler`.
+`generated/meshy/*/original.glb`, on Lars's Mac only, are the first game's five full-detail Meshy
+models (about 300 MB). They are not in git and cannot be made again exactly, so nothing deletes
+them unless Lars says so. Their recipes, concept pictures and baked models are in git's history, up
+to commit `eb62c39`.

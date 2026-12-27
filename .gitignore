@@ -1,12 +1,11 @@
 /target
 /libs
-/web/pkg
 /web/lab/pkg
 /web/version.txt
 .env
 .DS_Store
 /web/.wrangler
-# Meshy's full-detail originals stay on the machine that made them; recipes record their sha256.
+# The first game's full-detail Meshy models, kept on Lars's Mac only (art/README.md).
 /art/generated/meshy/*/original.glb
 /art/generated/meshy/*/retextured.glb
 .*.writing
