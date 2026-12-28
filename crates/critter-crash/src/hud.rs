@@ -454,7 +454,7 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     }
 
     // Speed and gear.
-    let speed = format!("{:.1} m/s", lab.forward_speed().abs());
+    let speed = format!("{:.1} m/s", lab.going().length());
     banner(ctx, &speed, cx, pad + 22.0, 18.0, PAPER);
     let gw = 160.0;
     ctx.set_fill_color(faded(INK, 0.3));

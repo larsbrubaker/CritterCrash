@@ -428,8 +428,8 @@ impl Lab {
             Input::Sticks(_) => self.fight.whirl.map_or_else(|| self.heading(), |w| w.from),
             Input::Hand(_) => 0.0,
         };
-        self.follow
-            .update(&self.tuning.camera, STEP, yaw, self.forward_speed());
+        let going = self.going();
+        self.follow.update(&self.tuning.camera, STEP, yaw, going);
         self.notice_blows(&hull);
         self.notice_course(&hull);
         self.things(&hull);
@@ -793,6 +793,11 @@ impl Lab {
         let hull = self.rig.hull_pose(&self.world);
         let v = b3::g(body_get_linear_velocity(&self.world, self.rig.hull));
         v.dot(hull.turn * Vec3::X)
+    }
+
+    /// The hull's velocity over the ground, metres a second.
+    pub fn going(&self) -> Vec2 {
+        b3::g(body_get_linear_velocity(&self.world, self.rig.hull)).truncate()
     }
 
     pub fn time(&self) -> f32 {

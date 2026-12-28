@@ -55,7 +55,7 @@ pub fn mood(lab: &Lab) -> Mood {
     }
     if feet == 0 {
         Mood::Wide
-    } else if lab.forward_speed() > lab.tuning.drive.walk_speed * 1.1 {
+    } else if lab.going().length() > lab.tuning.drive.walk_speed * 1.1 {
         Mood::Fierce
     } else if lab.time() % 3.4 < 0.12 {
         Mood::Blink
