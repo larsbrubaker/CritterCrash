@@ -192,7 +192,7 @@ pub struct Lab {
     slam: Option<f32>,
     /// Which way a rail is turning it, 1 counter-clockwise or -1, while one is.
     round_by: f32,
-    /// How fast it is coming down, off its feet, metres a second.
+    /// The fastest it has come down in the fall it is in, metres a second.
     falling: f32,
     /// The round, in the yard.
     pub round: Option<Round>,
@@ -462,9 +462,10 @@ impl Lab {
                 throw: f.slam_throw,
             });
         }
-        if !self.controller.feet_down().contains(&true) {
-            self.falling = self.falling.max(-up);
-        } else {
+        // It has landed when something breaks its fall, be that the ground or the top of a pile. A
+        // leg that brushes a crate on the way hardly slows it.
+        self.falling = self.falling.max(-up);
+        if -up < self.falling * f.stomp_broken {
             if self.falling > f.stomp_from {
                 blast = Some(Blast {
                     at: Vec3::new(hull.at.x, hull.at.y, ground + 0.3),

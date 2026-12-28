@@ -93,6 +93,7 @@
     "slam_lands": 0.1,
     "slam_throw": 9.0,
     "stomp_from": 2.4,
+    "stomp_broken": 0.5,
     "stomp_reach": 3.6,
     "stomp_throw": 7.0,
     "rail_near": 2.6,

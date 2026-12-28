@@ -320,9 +320,11 @@ pub struct FeelTuning {
     /// A slam lands this long after it starts, seconds. It throws loose things this fast.
     pub slam_lands: f32,
     pub slam_throw: f32,
-    /// Coming down faster than `stomp_from` metres a second is a stomp: how far it reaches and
+    /// Coming down faster than `stomp_from` metres a second, and then slowed to `stomp_broken` of
+    /// that, is a stomp: how far it reaches and
     /// how fast it throws loose things.
     pub stomp_from: f32,
+    pub stomp_broken: f32,
     pub stomp_reach: f32,
     pub stomp_throw: f32,
     /// A rail this near ahead turns the spider along itself, metres, and how fast at the most,

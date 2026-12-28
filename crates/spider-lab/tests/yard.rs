@@ -6,7 +6,7 @@ use box3d_rust::world::World;
 use glam::{Vec2, Vec3};
 use spider_lab::b3;
 use spider_lab::bolts::{Event, Runner, Striker};
-use spider_lab::lab::STEP;
+use spider_lab::lab::{Sound, STEP};
 use spider_lab::rig::Pose;
 use spider_lab::room::Room;
 use spider_lab::round::Round;
@@ -239,32 +239,38 @@ fn the_rail_keeps_the_spider_in() {
     }
 }
 
-/// Coming down from a jump beside a pile throws it about, and that is worth points.
+/// Coming down from a jump beside a pile throws it about, and that is worth points, from
+/// nearly wherever it jumps, also when it comes down on the pile. Not from every spot: now and then
+/// it slides down the pile too gently to stomp, or hits twice.
 #[test]
 fn a_jump_lands_with_a_stomp() {
-    let mut lab = Lab::at(Tuning::embedded(), Place::Yard);
-    let walk = Sticks {
-        left: Vec2::Y * 0.8,
-        right: Vec2::Y * 0.8,
+    let both = |x: f32, y: f32| Sticks {
+        left: Vec2::new(-x, y),
+        right: Vec2::new(x, y),
     };
-    while lab.rig.hull_pose(&lab.world).at.x < 5.6 {
-        lab.step(walk);
+    let mut landed = 0;
+    for spot in 0..12 {
+        let from = 4.4 + 0.12 * spot as f32;
+        let mut lab = Lab::at(Tuning::embedded(), Place::Yard);
+        while lab.rig.hull_pose(&lab.world).at.x < from {
+            lab.step(both(0.0, 0.8));
+        }
+        for _ in 0..(0.4 / STEP) as usize {
+            lab.step(Sticks::default());
+        }
+        lab.take_sounds();
+        let mut stomps = 0;
+        for k in 0..(2.0 / STEP) as usize {
+            let pull = (k as f32 * STEP) < 0.1;
+            lab.step(both(if pull { 1.0 } else { 0.0 }, 0.0));
+            let sounds = lab.take_sounds();
+            stomps += sounds.iter().filter(|s| s.0 == Sound::Slam).count();
+        }
+        assert!(stomps <= 2, "one jump from {from} stomps {stomps} times");
+        let score = lab.round.expect("the yard has a round").score;
+        landed += usize::from(stomps > 0 && lab.run.smashed >= 3 && score > 0);
     }
-    for _ in 0..(0.4 / STEP) as usize {
-        lab.step(Sticks::default());
-    }
-    let before = lab.run.smashed;
-    let apart = Sticks {
-        left: -Vec2::X,
-        right: Vec2::X,
-    };
-    for k in 0..(2.0 / STEP) as usize {
-        let pull = (k as f32 * STEP) < 0.1;
-        lab.step(if pull { apart } else { Sticks::default() });
-    }
-    let smashed = lab.run.smashed - before;
-    assert!(smashed >= 3, "it throws what it lands beside: {smashed}");
-    assert!(lab.round.expect("the yard has a round").score > 0);
+    assert!(landed >= 10, "{landed} of 12 jumps throw the pile");
 }
 
 #[test]
