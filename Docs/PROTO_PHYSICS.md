@@ -1,8 +1,8 @@
 # Prototype: the physics spider
 
-A test of a different ObliterHex: a physics game with an anime look, where the spider really
+The test Critter Crash grew from: a physics game with an anime look, where the spider really
 stands on six simulated legs and the world is made of objects it smashes, crosses and jumps.
-It is on `main` (here and in GFG-Engine) and plays in a browser at `obliterhex.com/lab/`. It is
+It is on `main` (here and in GFG-Engine) and plays at `greatfriendsgames.com/critter-crash`. It is
 still a prototype: what proves itself moves into GFG-Engine in general terms (see "If we keep
 it").
 
@@ -145,7 +145,7 @@ with the C reference, and the lab's tests check that the same sticks give the sa
 - **Tricks** change what the legs are asked for a moment: a leap (push off to a speed upward),
   the front legs taken as arms, every leg braced, stronger motors.
 
-Four small programs check it without a window: `cargo run -p spider-lab --example probe`
+Four small programs check it without a window: `cargo run -p critter-crash --example probe`
 (every move on a bare floor, as numbers), `--example stiffness` (how loose it is), `--example trace` (the forces step by step) and
 `--example course` (a simple driver that runs the whole course and prints how it went).
 
@@ -211,7 +211,7 @@ never punished.
 - `bolts.rs` knows nothing of the spider (it is told what strikes, and where), so it can move to
   GFG-Engine once it has proved itself. Its numbers are `lab.json`'s `bolts`; how much pull each
   bolt can hold is given where it is placed.
-- `cargo run --release -p spider-lab --example yard` drives round it and prints what came down.
+- `cargo run --release -p critter-crash --example yard` drives round it and prints what came down.
 
 ### The course
 
@@ -250,30 +250,24 @@ and popped, the falls, the trick's name as it starts, and the run's result at th
 
 ## 9. Where it lives
 
-- `crates/spider-lab`: the prototype (world, rig, controller, tricks, camera, course, look,
+- `crates/critter-crash`: the prototype (world, rig, controller, tricks, camera, course, look,
   HUD), every number in `lab.json`.
-- `crates/spider-lab-native`: its desktop window, which also serves the phone controller page.
-- `crates/spider-lab-web`: its page in a browser. `crates/spider-pad`: the phone link.
+- `crates/critter-crash-native`: its desktop window, which also serves the phone controller page.
+- `critter-crash-web`: its page in a browser. `crates/critter-pad`: the phone link.
 
 ## 10. On the web
 
-The lab also runs in a browser, at `obliterhex.com/lab/`, with a phone as its controller from
+The game also runs in a browser, on greatfriendsgames.com, with a phone as its controller from
 anywhere, not only the home network.
 
-- `crates/spider-lab-web` is the lab's browser shell (a wasm build).
-  `web/build.sh` builds it into `web/lab/pkg`, beside `web/lab/index.html`.
-- A game in a browser cannot serve the controller page, so the site relays: the game makes a
-  room code (eight characters from the browser's cryptographic random numbers, kept for the
-  life of the tab), opens `wss://obliterhex.com/pad/ws/<room>?role=host`, and shows a QR code of
-  `https://obliterhex.com/lab/pad/?r=<room>`. The phone's page opens the same room with
-  `?role=pad`. The relay is `web/worker/relay.mjs`, a Cloudflare Worker with one Durable Object
-  per room; its header has the whole protocol and `web/worker/rules.mjs` its limits.
-- The controller page is one file, `web/lab/pad/index.html`, for both ways in: the desktop game
-  (`spider-pad`) serves the same file over the home network, and the page picks the relay when
+- `critter-crash-web` is the browser shell (a wasm build). `web/build.sh` builds it and the page
+  around it into `web/dist`, as the site does.
+- A game in a browser cannot serve the controller page, so the site relays, through the engine's
+  `gfg-pad`: the game opens a room and shows a QR code of its own page's `pad/?pad=<room>`, and the
+  phone that opens it takes a seat. The newest phone drives (`critter_pad::relay`).
+- The controller page is one file, `web/public/pad/index.html`, for both ways in: the desktop game
+  (`critter-pad`) serves the same file over the home network, and the page picks the relay when
   its address has a room and the desktop's `/ws` when it has none.
 - The game tells the phone what happens (`trick:SLAM`, `hit:0.42`, `smash`, `goal`), and the
   phone buzzes a pattern for each and shows it. iOS Safari cannot vibrate, so there the screen
   glows instead.
-- To try it on this machine: `web/build.sh`, then `npx wrangler@4 dev --ip 0.0.0.0` in
-  `web/`, and open `http://<this computer's address>:8787/lab/`. `web/test-relay.sh` tests the
-  relay the same way, with a game and phones made of Node sockets.

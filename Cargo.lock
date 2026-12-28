@@ -896,6 +896,55 @@ dependencies = [
 ]
 
 [[package]]
+name = "critter-crash"
+version = "0.1.0"
+dependencies = [
+ "agg-gui",
+ "box3d-rust",
+ "gfg-anim",
+ "gfg-scene",
+ "glam",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "critter-crash-native"
+version = "0.1.0"
+dependencies = [
+ "agg-gui",
+ "agg-gui-shell",
+ "critter-crash",
+ "critter-pad",
+ "glam",
+ "web-time",
+]
+
+[[package]]
+name = "critter-crash-web"
+version = "0.1.0"
+dependencies = [
+ "agg-gui",
+ "agg-gui-web-shell",
+ "agg-gui-wgpu",
+ "critter-crash",
+ "critter-pad",
+ "gfg-pad",
+ "glam",
+ "wasm-bindgen",
+ "web-sys",
+ "web-time",
+]
+
+[[package]]
+name = "critter-pad"
+version = "0.1.0"
+dependencies = [
+ "qrcodegen",
+ "tungstenite",
+]
+
+[[package]]
 name = "crossbeam-deque"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1471,6 +1520,18 @@ version = "0.1.0"
 dependencies = [
  "glam",
  "gltf",
+]
+
+[[package]]
+name = "gfg-pad"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "js-sys",
+ "qrcodegen",
+ "tungstenite",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -3526,54 +3587,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "spider-lab"
-version = "0.1.0"
-dependencies = [
- "agg-gui",
- "box3d-rust",
- "gfg-anim",
- "gfg-scene",
- "glam",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "spider-lab-native"
-version = "0.1.0"
-dependencies = [
- "agg-gui",
- "agg-gui-shell",
- "glam",
- "spider-lab",
- "spider-pad",
- "web-time",
-]
-
-[[package]]
-name = "spider-lab-web"
-version = "0.1.0"
-dependencies = [
- "agg-gui",
- "agg-gui-web-shell",
- "agg-gui-wgpu",
- "glam",
- "spider-lab",
- "spider-pad",
- "wasm-bindgen",
- "web-sys",
- "web-time",
-]
-
-[[package]]
-name = "spider-pad"
-version = "0.1.0"
-dependencies = [
- "qrcodegen",
- "tungstenite",
-]
-
-[[package]]
 name = "spin"
 version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3871,8 +3884,11 @@ dependencies = [
  "httparse",
  "log",
  "rand 0.10.4",
+ "rustls",
+ "rustls-pki-types",
  "sha1",
  "thiserror 2.0.21",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]

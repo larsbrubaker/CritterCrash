@@ -1,22 +1,28 @@
 #!/usr/bin/env bash
-# Makes libs/: one link per submodule (.gitmodules lists them), so the workspace's `libs/<name>`
-# paths resolve. Safe to run again.
+# Points libs/ at working checkouts of the engine and our libraries, so work on them shows here
+# before it is pinned. In git each link leads to its submodule (.gitmodules lists them), and that is
+# what a fresh clone, CI and the Great Friends Games site build with: this script is only for working
+# on several at once, and git is told not to see the links it changes. Safe to run again.
 #
-# GFG-Engine links to a GFG-Engine checkout beside this repository when there is one (in the
-# GreatFriendsGames umbrella, ../GFG-Engine), so engine work shows here before it is pinned. Our
-# other libraries link to a working checkout in a `rust-apps` folder beside this repository or
-# beside any folder above it (on Lars's machine, ~/Development/rust-apps). Otherwise each links to
-# its submodule, which `git submodule update --init` checks out first. Links name real absolute
-# paths, so the engine's crates and this workspace reach one copy of each library.
+# GFG-Engine: a checkout beside this repository (in the GreatFriendsGames umbrella, ../GFG-Engine).
+# The others: a `rust-apps` folder beside this repository or beside any folder above it (on Lars's
+# machine, ~/Development/rust-apps). One that isn't found keeps its submodule.
 #
-# Usage: scripts/setup.sh            OBLITERHEX_LIBS=pinned scripts/setup.sh  (the submodules)
+# Usage: scripts/setup.sh            the working checkouts
+#        scripts/setup.sh pinned     back to the submodules
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-mkdir -p libs
+links() { git ls-files libs; }
+
+if [ "${1:-}" = pinned ]; then
+    links | while read -r link; do git update-index --no-skip-worktree "$link"; done
+    git checkout -- libs
+    git submodule update --init
+    exit 0
+fi
 
 working_copy() {
-    [ "${OBLITERHEX_LIBS:-}" != pinned ] || return 1
     local dir="$ROOT"
     while [ "$dir" != "/" ]; do
         dir="$(dirname "$dir")"
@@ -32,14 +38,14 @@ working_copy() {
     return 1
 }
 
-git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | while read -r _ path; do
-    name="$(basename "$path")"
+links | while read -r link; do
+    name="$(basename "$link")"
     if target="$(working_copy "$name")"; then
+        git update-index --skip-worktree "$link"
+        ln -sfn "$target" "$link"
         echo "  $name: working checkout $target"
     else
-        [ -f "$path/Cargo.toml" ] || git submodule update --init "$path"
-        target="$(cd "$path" && pwd -P)"
-        echo "  $name: submodule $target"
+        [ -f "$name/Cargo.toml" ] || git submodule update --init "$name"
+        echo "  $name: submodule"
     fi
-    ln -sfn "$target" "libs/$name"
 done

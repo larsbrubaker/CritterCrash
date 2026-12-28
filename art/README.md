@@ -1,6 +1,6 @@
 # art
 
-ObliterHex's concept pictures are Blender renders; their sources are in `Docs/design/source/`.
+Critter Crash's concept pictures are Blender renders; their sources are in `Docs/design/source/`.
 
 This folder holds only `bridge.json`, the settings (image model, pinned Blender, Meshy) of
 GFG-Engine's art bridge, `gfg-art`, which `scripts/art.sh` runs from the repository's root. The

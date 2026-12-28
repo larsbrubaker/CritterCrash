@@ -1,6 +1,6 @@
-"""The Blender renders of the ObliterHex design plan (Docs/design/index.html).
+"""The Blender renders of the Critter Crash design plan (Docs/design/index.html).
 
-The spider's sizes and colours are the lab's (crates/spider-lab/src/spider.rs and lab.json), drawn
+The spider's sizes and colours are the lab's (crates/critter-crash/src/spider.rs and lab.json), drawn
 in three flat bands of light with an inverted-hull ink outline, as the lab draws it.
 
     Blender -b --factory-startup -P scenes.py -- <out folder> [scene ...]
@@ -513,11 +513,8 @@ def front_sun():
 
 def sc_letters():
     reset("6fc3ff"); front_sun()
-    up = rx(math.pi / 2 - .1)
-    put("nut", WHITE, (-5.5, 0, 1.22), (1.85, 1.85, .6), up @ rz(.52), line=.06)
-    put("cyl", CYAN, (-5.5, .05, 1.22), (.74, .74, .5), up, line=.05, glow=True)
-    text("BLITER", WHITE, (-.95, 0, 1.25), 1.8); text("HEX", CYAN, (4.75, -.1, 1.25), 1.8)
-    shoot("logo", (0, -13, 2.2), (.25, 0, 1.2), 18, (2000, 560))
+    text("CRITTER", WHITE, (-2.35, 0, 1.25), 1.35); text("CRASH", CYAN, (3.85, -.1, 1.25), 1.35)
+    shoot("logo", (0, -13, 2.2), (.35, 0, 1.2), 18, (2000, 560))
     reset("ff6b6b"); front_sun()
     text("SMASH!", GOLD, (0, 0, 1.2), 2.2, .25, .08, .08)
     rubble((0, .9, -1.0), 34, 5.6, 4.6, (CRATE, "ffffff", "5b4bd6"), 11, .42)

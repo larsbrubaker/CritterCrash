@@ -1,4 +1,0 @@
-# The first ObliterHex, a tank game, was at /play/ until December 2026. The address will be the new
-# game's; until then it opens the spider lab. 302, not 301, so no browser remembers it for good.
-/play /lab/ 302
-/play/* /lab/ 302

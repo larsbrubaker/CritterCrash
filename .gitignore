@@ -1,10 +1,10 @@
 /target
-/libs
-/web/lab/pkg
-/web/version.txt
+/web/public/pkg
+/web/dist
+/web/node_modules
 .env
 .DS_Store
-/web/.wrangler
+/old-domain/.wrangler
 # The first game's full-detail Meshy models, kept on Lars's Mac only (art/README.md).
 /art/generated/meshy/*/original.glb
 /art/generated/meshy/*/retextured.glb

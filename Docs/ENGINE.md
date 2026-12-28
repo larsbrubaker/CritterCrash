@@ -1,6 +1,6 @@
 # The shared engine
 
-ObliterHex, XRPG's RPG (Lionbane) and our later games all run on **one common library**: the
+Critter Crash, XRPG's RPG (Lionbane) and our later games all run on **one common library**: the
 engine and the game systems more than one game needs: **GFG-Engine** (crates `gfg-*`), in its
 own repo, `larsbrubaker/GFG-Engine`.
 
@@ -10,7 +10,7 @@ own repo, `larsbrubaker/GFG-Engine`.
 GreatFriendsGames/
   GFG-Engine/    the shared library: engine + shared game systems, its own repo
   XRPG/          the RPG: its RPG systems on the engine, plus Lionbane's content
-  ObliterHex/    the physics game: its systems on the engine, plus its content
+  CritterCrash/  the physics game: its systems on the engine, plus its content
   site/          the greatfriendsgames.com site and services (the GFG repo; PLATFORM.md)
 ```
 
@@ -24,7 +24,7 @@ so one game's change never breaks another game mid-flight.
 The rule: **if two games could use it, it's in the Engine.** A game's repo holds only the
 systems unique to its genre, and its content.
 
-| Layer | Engine (shared) | XRPG (the RPG) | ObliterHex (the physics game) |
+| Layer | Engine (shared) | XRPG (the RPG) | Critter Crash (the physics game) |
 |---|---|---|---|
 | Simulation | Fixed ticks, `Command`s, seeded randomness, reflection (`Declare`), saves, content catalog, formulas, scripts and triggers | | |
 | World | Levels, ground and heights, water, walkable areas, regions, zones, doors, collision | | |
@@ -36,7 +36,7 @@ systems unique to its genre, and its content.
 | Presentation | wgpu renderer, cameras (isometric, top-down follow), particles, audio, HUD toolkit, menus, options, saves panel, fonts | RPG HUD, inventory, sheet, map, dice show | Mobile HUD, one-thumb control |
 | Input | Keyboard, mouse, gamepad, **touch and virtual joysticks** | | |
 | Platforms | Desktop shell, **browser shell (first-class)**, later mobile shells | | |
-| Tools | MCP developer tools, level editor, art bridge (Blender, textures), headless test harness, gates | RPG-specific tools | ObliterHex-specific tools |
+| Tools | MCP developer tools, level editor, art bridge (Blender, textures), headless test harness, gates | RPG-specific tools | Critter Crash-specific tools |
 | Online | **Networking**: P2P rollback sessions (WebRTC), platform client (accounts, cloud saves, leaderboards, rooms, QR) | | |
 
 The `gfg-protocol` crate (shared message, save and API types) lives in the Engine too, so the
@@ -61,18 +61,18 @@ each leave Lionbane playing and `scripts/gates.sh` green:
 4. **Move the engine crates out** into the Engine repo with their history (`git filter-repo`),
    along with the submodules (agg-gui and its siblings), the gates and the art bridge. XRPG
    takes the Engine as a submodule.
-5. **Grow the engine for ObliterHex**: browser first, touch, multi-leg gait, a physics walker,
+5. **Grow the engine for Critter Crash**: browser first, touch, multi-leg gait, a physics walker,
    things that come apart, networking.
 
-ObliterHex doesn't have to wait for stage 4. It can start on XRPG's crates as a submodule and
+Critter Crash doesn't have to wait for stage 4. It can start on XRPG's crates as a submodule and
 switch its dependencies to `gfg-*` when the split lands, since the crates keep their APIs
 through the move.
 
-## 4. What the Engine must gain (from ObliterHex's needs)
+## 4. What the Engine must gain (from Critter Crash's needs)
 
 | Gap | Why | Notes |
 |---|---|---|
-| **The browser is a first-class platform** | ObliterHex is mostly played in mobile browsers. XRPG's rules call the browser "after the first release, if at all". | Needs Lars's say-so; XRPG's CLAUDE.md changes with it. |
+| **The browser is a first-class platform** | Critter Crash is mostly played in mobile browsers. XRPG's rules call the browser "after the first release, if at all". | Needs Lars's say-so; XRPG's CLAUDE.md changes with it. |
 | **WebGL2 fallback for the 3D renderer** | The renderer's browser build only enables WebGPU; older phones and some Android browsers lack it. | Depends on the minimum devices we promise. |
 | **Touch input** | Floating joystick and buttons, multi-touch. | agg-gui touch events, then an engine input layer. |
 | **Mobile performance** | 60 fps on a mid-range phone with a level full of loose parts. | Instancing, a mobile quality tier, frame budget tests. |
@@ -85,9 +85,9 @@ through the move.
 
 1. **Is XRPG still the RPG's name** once the engine leaves it, or does that repo become
    "Lionbane"?
-2. **Order**: run the split (stages 1 to 4) before ObliterHex's M0, or start ObliterHex on
+2. **Order**: run the split (stages 1 to 4) before Critter Crash's M0, or start Critter Crash on
    XRPG's crates now and split alongside? We recommend starting the **audit (stage 1) now**
-   and building ObliterHex's M0 in parallel, because M0 needs mostly engine parts (rendering,
+   and building Critter Crash's M0 in parallel, because M0 needs mostly engine parts (rendering,
    input, the browser shell) that will clearly land on the engine side.
 3. **Minimum devices** (decides WebGL2 and the performance budget).
 4. **Native mobile apps later**, or the web only?

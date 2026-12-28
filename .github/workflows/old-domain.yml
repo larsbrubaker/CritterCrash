@@ -1,0 +1,33 @@
+# Deploys old-domain/, the redirect from obliterhex.com to greatfriendsgames.com, and checks it. Only
+# when somebody asks (Actions, "old domain", Run workflow): it must not go before the game is live
+# there, so it looks first. Needs the repository secrets CLOUDFLARE_API_TOKEN (which may edit Workers
+# on the account and the obliterhex.com zone) and CLOUDFLARE_ACCOUNT_ID.
+name: old domain
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  redirect:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The game is live where the redirect leads
+        run: |
+          for path in /critter-crash /play/critter-crash/; do
+            curl -fsS "https://greatfriendsgames.com$path" | grep -q "Critter" || { echo "::error::$path is not live"; exit 1; }
+          done
+      - name: Deploy
+        run: npx --yes wrangler@4 deploy
+        working-directory: old-domain
+      - name: Every address leads there
+        run: |
+          leads() { curl -sS -o /dev/null -w '%{redirect_url}' "https://obliterhex.com$1?$RANDOM"; }
+          for try in $(seq 1 30); do
+            [ "$(leads /)" = https://greatfriendsgames.com/critter-crash ] &&
+              [ "$(leads /lab/)" = https://greatfriendsgames.com/play/critter-crash/ ] && exit 0
+            sleep 2
+          done
+          echo "::error::obliterhex.com leads to '$(leads /)' and '$(leads /lab/)'"; exit 1

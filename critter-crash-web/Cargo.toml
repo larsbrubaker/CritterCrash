@@ -1,0 +1,37 @@
+# critter-crash-web: Critter Crash's browser shell, a wasm cdylib (web/build.sh builds it into
+# web/public/pkg). The canvas, frame loop and input are agg-gui-web-shell's; the phone controller
+# reaches it through the site's relay (gfg-pad). Natively it compiles to an empty rlib, so the
+# workspace builds and tests as one.
+[package]
+name = "critter-crash-web"
+description = "Critter Crash's browser shell (wasm)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# The wasm-opt that wasm-pack brings refuses the wasm today's rustc writes, and made the compressed
+# download larger when it did not; the release profile already asks for a small build.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+critter-crash = { workspace = true }
+critter-pad = { workspace = true }
+gfg-pad = { workspace = true }
+agg-gui = { workspace = true }
+# WebGPU where the browser has it, WebGL2 otherwise: the scene needs nothing WebGL2 lacks.
+agg-gui-web-shell = { workspace = true, features = ["webgpu", "webgl"] }
+agg-gui-wgpu = { workspace = true, features = ["webgl"] }
+glam = { workspace = true }
+wasm-bindgen = { workspace = true }
+web-time = { workspace = true }
+# The page's address, and where the best score is kept.
+web-sys = { workspace = true, features = ["Location", "Storage", "Window"] }
+
+[lints]
+workspace = true

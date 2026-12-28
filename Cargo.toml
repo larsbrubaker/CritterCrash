@@ -1,22 +1,22 @@
-# ObliterHex: a toon-shaded physics game about a six-legged spider, on the shared Great Friends
-# Games engine (GFG-Engine). Docs/design/index.html is the plan.
+# Critter Crash: a toon-shaded physics game of critters that knock things down, on the shared Great
+# Friends Games engine (GFG-Engine). Docs/design/index.html is the plan.
 #
-# Members, each under crates/, are the spider lab, the prototype the game grows from
-# (Docs/PROTO_PHYSICS.md): the lab itself, its desktop window, its page in a browser (a wasm
-# cdylib that web/build.sh builds) and the phone link.
+# critter-crash (under crates/) is the game: today the physics yard and course of
+# Docs/PROTO_PHYSICS.md. critter-crash-native is its desktop window and critter-pad its phone link.
+# critter-crash-web is its page in a browser, a wasm cdylib at the top level because that is where
+# the Great Friends Games site's build looks for it.
 #
-# GFG-Engine and our libraries are submodules reached through libs/, links that
-# `scripts/setup.sh` makes (to working checkouts beside this repository when there are any). The
-# engine's crates depend on agg-gui by version; [patch.crates-io] below points
-# those at libs/, the same folders this workspace's own path dependencies name, so the build has
-# one copy of each.
+# GFG-Engine and our libraries are submodules reached through libs/, whose links lead to them;
+# `scripts/setup.sh` can point the links at working checkouts instead. The engine's crates depend
+# on agg-gui by version; [patch.crates-io] below points those at libs/, the same folders this
+# workspace's own path dependencies name, so the build has one copy of each.
 [workspace]
 resolver = "2"
 members = [
-    "crates/spider-lab",
-    "crates/spider-pad",
-    "crates/spider-lab-native",
-    "crates/spider-lab-web",
+    "crates/critter-crash",
+    "crates/critter-pad",
+    "crates/critter-crash-native",
+    "critter-crash-web",
 ]
 exclude = ["libs", "GFG-Engine", "agg-gui", "agg-rust", "tess2-rust", "box3d-rust"]
 
@@ -24,7 +24,7 @@ exclude = ["libs", "GFG-Engine", "agg-gui", "agg-rust", "tess2-rust", "box3d-rus
 version = "0.1.0"
 edition = "2021"
 authors = ["Lars Brubaker"]
-repository = "https://github.com/larsbrubaker/ObliterHex"
+repository = "https://github.com/larsbrubaker/CritterCrash"
 publish = false
 
 # Nothing lands half-built: a `todo!()` or `unimplemented!()` is a stub, so clippy refuses both.
@@ -36,8 +36,9 @@ undocumented_unsafe_blocks = "deny"
 [workspace.dependencies]
 gfg-scene = { path = "libs/GFG-Engine/crates/gfg-scene" }
 gfg-anim = { path = "libs/GFG-Engine/crates/gfg-anim" }
-spider-lab = { path = "crates/spider-lab" }
-spider-pad = { path = "crates/spider-pad" }
+gfg-pad = { path = "libs/GFG-Engine/crates/gfg-pad" }
+critter-crash = { path = "crates/critter-crash" }
+critter-pad = { path = "crates/critter-pad" }
 box3d-rust = { path = "libs/box3d-rust", version = "0.5.0" }
 agg-gui = { path = "libs/agg-gui/agg-gui", version = "0.9.0", default-features = false }
 agg-gui-wgpu = { path = "libs/agg-gui/agg-gui-wgpu", version = "0.11.0", default-features = false }
@@ -47,8 +48,7 @@ glam = { version = "0.30", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 wasm-bindgen = "0.2"
-# MIT OR Apache-2.0: the browser's own APIs (the spider lab's WebSocket to the pad relay). Each
-# crate names the features it uses.
+# MIT OR Apache-2.0: the browser's own APIs. Each crate names the features it uses.
 web-sys = "0.3"
 web-time = "1"
 
@@ -62,24 +62,29 @@ debug = false
 opt-level = 2
 debug = false
 
-# The web build (web/build.sh): the wasm a phone downloads before it can play, so its size is
-# load time for every player.
-[profile.wasm-release]
-inherits = "release"
+# What a phone downloads before it can play, so its size is load time for every player.
+[profile.release]
 lto = "fat"
 codegen-units = 1
 opt-level = "z"
 debug = false
 strip = "symbols"
 
-[profile.wasm-release.package.gfg-scene]
+[profile.release.package.gfg-scene]
 opt-level = 3
 
-# The spider lab's hot path is its physics: every frame steps Box3D and solves the legs.
-[profile.wasm-release.package.spider-lab]
+# The hot path is the physics: every frame steps Box3D and solves the legs.
+[profile.release.package.critter-crash]
 opt-level = 3
 
-[profile.wasm-release.package.box3d-rust]
+[profile.release.package.box3d-rust]
+opt-level = 3
+
+# On the desktop: full speed, and quick to build.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
 opt-level = 3
 
 # Our libraries, from libs/ rather than crates.io (see the header).

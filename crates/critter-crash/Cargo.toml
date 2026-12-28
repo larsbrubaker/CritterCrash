@@ -1,0 +1,23 @@
+# critter-crash: the game (Docs/PROTO_PHYSICS.md): a six-legged spider standing on
+# servo-driven legs in a Box3D world of objects, steered with two sticks, seen by a camera that
+# turns with it. Its desktop window is critter-crash-native.
+[package]
+name = "critter-crash"
+description = "Critter Crash: critters on physical legs that knock things down"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+box3d-rust = { workspace = true }
+gfg-anim = { workspace = true }
+gfg-scene = { workspace = true }
+agg-gui = { workspace = true }
+glam = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

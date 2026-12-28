@@ -1,0 +1,78 @@
+//! The phone as the controller, for the game in a browser: a room on the site this page is on
+//! (the engine's `gfg-pad`), as the `PadLink` the game reads its sticks from and sends its events
+//! to. The code it shows leads a phone to `./pad/?pad=<room>` beside this page. Who drives, and
+//! what the messages say, is `critter_pad`, which is tested natively.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use critter_crash::view::PadLink;
+use critter_crash::Sticks;
+use critter_pad::message;
+use critter_pad::relay::HostEnd;
+use gfg_pad::qr::QrCode;
+use gfg_pad::{Heard, Host, SEATS};
+use glam::Vec2;
+use web_time::Instant;
+
+struct Link {
+    host: Host,
+    end: HostEnd,
+    /// The clock every time here is measured from.
+    started: Instant,
+}
+
+impl Link {
+    /// The driving phone's sticks now, and whether there is one. Asked for every frame, which is
+    /// also when the room's news is heard.
+    fn read(&mut self) -> (Sticks, bool) {
+        let now = self.started.elapsed();
+        for heard in self.host.poll(now.as_secs_f64()) {
+            match heard {
+                Heard::Here(seat) => self.end.here(seat),
+                Heard::Away(seat) => self.end.away(seat),
+                Heard::Said(seat, body) => self.end.said(seat, &body, now),
+            }
+        }
+        let reading = self.end.read(now);
+        let sticks = Sticks {
+            left: Vec2::from(reading.left),
+            right: Vec2::from(reading.right),
+        };
+        (sticks, reading.connected)
+    }
+
+    /// Tells every phone in the room. Events are of the moment (a buzz), so one that cannot go now
+    /// is dropped.
+    fn send(&mut self, event: &str) {
+        if message::is_sendable_event(event) {
+            for seat in 0..SEATS {
+                self.host.say(seat, event.as_bytes());
+            }
+        }
+    }
+}
+
+/// Opens the phone link for this page, or `None` when the page has no site to relay through
+/// (opened from a file) or no way to make a room code.
+pub fn open() -> Option<PadLink> {
+    let location = web_sys::window()?.location();
+    let host = Host::open(&location.origin().ok()?)?;
+    let path = location.pathname().ok()?;
+    let folder = path.rfind('/').map_or("/", |end| &path[..=end]);
+    let url = host.page(&format!("{folder}pad/"));
+    let qr = QrCode::encode(&url).ok()?;
+    let link = Rc::new(RefCell::new(Link {
+        host,
+        end: HostEnd::default(),
+        started: Instant::now(),
+    }));
+    let reader = Rc::clone(&link);
+    Some(PadLink {
+        url,
+        qr_size: qr.size,
+        qr_dark: qr.dark,
+        read: Box::new(move || reader.borrow_mut().read()),
+        send: Box::new(move |event| link.borrow_mut().send(event)),
+    })
+}

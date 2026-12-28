@@ -1,0 +1,25 @@
+# critter-crash-native: Critter Crash in a desktop window, with the phone controller served
+# beside it (critter-pad). The window, event loop and input are agg-gui-shell's.
+[package]
+name = "critter-crash-native"
+description = "Critter Crash's desktop window"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "critter-crash"
+path = "src/main.rs"
+
+[dependencies]
+critter-crash = { workspace = true }
+critter-pad = { workspace = true }
+agg-gui = { workspace = true, features = ["winit-adapter"] }
+agg-gui-shell = { workspace = true }
+web-time = { workspace = true }
+glam = { workspace = true }
+
+[lints]
+workspace = true
