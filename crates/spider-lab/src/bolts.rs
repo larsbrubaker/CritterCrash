@@ -116,7 +116,8 @@ pub struct Striker {
 pub struct Blast {
     pub at: Vec3,
     pub radius: f32,
-    /// How fast it throws what is loose at its middle, metres a second; half that at its edge.
+    /// How fast it throws what is loose at its middle, metres a second; half that at its edge. Below
+    /// 0 it draws it in.
     pub throw: f32,
     /// How much of that goes upward.
     pub lift: f32,
@@ -519,6 +520,7 @@ impl Thing {
     /// Throws every loose part a blast reaches.
     fn blow(&mut self, world: &mut World, t: &BoltTuning, blast: &Blast, events: &mut Vec<Event>) {
         let loose = |p: &&Part| p.moving && !p.gone && !p.held && !p.carried;
+        let mut told = false;
         for p in self.parts.iter().filter(loose) {
             let far = off(world, p, blast.at) / blast.radius;
             if far < 1.0 {
@@ -532,6 +534,13 @@ impl Thing {
                         continue;
                     }
                     events.push(Event::Struck { at, speed });
+                } else if p.knocked.is_some() && !told {
+                    // What was flying already is hit again: told once, there may be many.
+                    told = true;
+                    events.push(Event::Struck {
+                        at,
+                        speed: speed.abs(),
+                    });
                 }
                 let way = away + Vec3::Z.cross(away) * (1.3 * blast.swirl);
                 throw(world, p.body, way, speed, t.light, blast.lift);
@@ -549,7 +558,8 @@ impl Thing {
         events: &mut Vec<Event>,
     ) {
         let reach = runner.radius + t.touch;
-        let speed = runner.velocity.truncate().length();
+        // Up and down count too: what is met in a jump is hit like anything else.
+        let speed = runner.velocity.length();
         let over = self.down.is_some_and(|at| now - at > t.linger);
         for i in 0..self.parts.len() {
             let part = self.parts[i];
@@ -615,6 +625,11 @@ impl Thing {
                     let ago = now - since;
                     let met = ago > t.grace && off(world, &part, runner.at) < reach;
                     if ago > part.lasts || met || at.z < floor {
+                        // Met as it flies, it is a hit; crunched underfoot, it is not.
+                        let fast = (velocity - runner.velocity).length();
+                        if met && velocity.length() > t.kick_from && fast > t.kick_from {
+                            events.push(Event::Struck { at, speed: fast });
+                        }
                         self.remove(world, i);
                         let color = part.color;
                         events.push(Event::Burst { at, size, color });

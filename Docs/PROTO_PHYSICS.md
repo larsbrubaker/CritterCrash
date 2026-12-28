@@ -79,6 +79,7 @@ walks sideways).
 | Rear up | Hold the sticks apart | The front legs lift as arms and the body tilts back |
 | Slam | Rear up, then snap both forward | The arms strike down ahead of it |
 | Jump | Pull the sticks apart sharply and let go | All six legs push off at once |
+| Launch | Squeeze the sticks together quickly and let go | A stamp that pops whatever is loose close by straight up, to be hit in the air |
 | Shock wave | Hold the sticks together, then let go | It sinks and charges; let go, it throws everything round it out and up, further the longer it charged |
 | Leg spin | Flick both to one side | Once round on the spot, its front legs out long, batting away what they reach |
 | Grab | By something loose, flick both back | It goes onto the spider's back |
@@ -92,7 +93,7 @@ always ends facing the way it began, and the camera does not go round with it (`
 
 **Combos** are moves in a row, listed in `lab.json`'s `combos` with what each is worth. One counts when
 its last move hits something: METEOR (jump, charge, land), HAMMER THROW (grab, spin, throw: half as
-fast again), BATTER UP (shock wave, spin), PINBALL, TORNADO, CANNONBALL.
+fast again), SKYFALL (launch, jump, charge, land), SKY STOMP (launch, jump), BATTER UP (launch, spin), PINBALL, TORNADO, CANNONBALL.
 
 Tricks are read from the sticks' last moments, like a fighting game's motion inputs (`moves.rs`).
 

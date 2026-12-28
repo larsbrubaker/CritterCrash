@@ -235,7 +235,7 @@ pub struct MoveTuning {
     pub spin_tuck: f32,
     /// When its legs come down again to land.
     pub spin_legs: f32,
-    /// Shock wave: seconds to charge it fully, the least that counts, how long it lasts and how
+    /// Shock wave: seconds to charge it fully, the least that counts (a shorter squeeze is a launch), how long it lasts and how
     /// fast the spider hops with it.
     pub charge_time: f32,
     pub charge_least: f32,
@@ -316,6 +316,10 @@ pub struct FightTuning {
     pub shock_throw: [f32; 2],
     pub shock_lift: f32,
     pub shock_bolts: f32,
+    /// The launch: its reach, and how fast it draws things in and throws them up.
+    pub launch_reach: f32,
+    pub launch_in: f32,
+    pub launch_up: f32,
     /// The most seconds between the moves of a combo, and from its last to what that hits.
     pub combo_gap: f32,
 }

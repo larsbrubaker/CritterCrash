@@ -2,6 +2,8 @@
 //!
 //! - **Leg spin**: once round, all the way and no further, so it ends facing the way it began. While it
 //!   goes round, everything in reach of the two long legs is batted along.
+//! - **Launch**: a stamp that pops everything loose close by up and a
+//!   little inward, so it hangs over the spider to be hit in the air.
 //! - **Shock wave**: throws everything round the spider outward and up, further the longer it was
 //!   charged. Held while coming down from a jump, it goes off as the spider lands.
 //! - **Grab and throw**: something loose ahead goes onto the spider's back, and is thrown at the
@@ -65,6 +67,7 @@ impl Lab {
                 });
                 self.hear(Sound::Spin, 0.9);
             }
+            Trick::Launch => self.launch(),
             Trick::Shock => {
                 let power = self.moves.power();
                 self.shock(power);
@@ -223,6 +226,26 @@ impl Lab {
         self.shake = self.shake.max(0.5 + 0.5 * power);
         self.hear(Sound::Shock, 0.5 + 0.5 * power);
         self.messages.push(format!("hit:{:.2}", 0.4 + 0.6 * power));
+    }
+
+    /// Pops what is loose round the spider up into the air.
+    fn launch(&mut self) {
+        let f = &self.tuning.fight;
+        let hull = self.rig.hull_pose(&self.world);
+        let at = hull.at.truncate().extend(self.controller.ground() + 0.3);
+        self.blasts.push(Blast {
+            at,
+            radius: f.launch_reach,
+            // Backwards: in, not out.
+            throw: -f.launch_in,
+            lift: -f.launch_up / f.launch_in,
+            swirl: 0.0,
+            bolts: f.launch_reach * f.shock_bolts,
+        });
+        self.effects.ring(at, 0.8);
+        self.shake = self.shake.max(0.5);
+        self.hear(Sound::Launch, 0.9);
+        self.messages.push("hit:0.50".into());
     }
 
     /// Every blow over an area this step: a landing, a spin's sweep, a shock wave.

@@ -13,6 +13,7 @@
 //! | Slam | snapped forward while rearing (or just after) |
 //! | Jump | snapped apart and let go within a window |
 //! | Leg spin | both flicked to one side and let go |
+//! | Launch | flicked together and let go |
 //! | Hunker, then shock wave | held together, which charges it, then let go |
 //! | Grab | both flicked back and let go (`Moves::flicked`, for `fight` to act on) |
 //! | Throw | both flicked forward and let go, while holding something |
@@ -72,6 +73,7 @@ pub enum Trick {
     Jump,
     Hunker,
     Spin,
+    Launch,
     Shock,
     Grab,
     Throw,
@@ -87,6 +89,7 @@ impl Trick {
             Trick::Jump => "JUMP",
             Trick::Hunker => "CHARGE",
             Trick::Spin => "LEG SPIN",
+            Trick::Launch => "LAUNCH",
             Trick::Shock => "SHOCK WAVE",
             Trick::Grab => "GRAB",
             Trick::Throw => "THROW",
@@ -244,7 +247,7 @@ impl Moves {
     /// so moves run into each other.
     fn free(&self, t: &Tuning) -> bool {
         match self.active {
-            None | Some((Trick::Grab | Trick::Throw | Trick::Shock, _)) => true,
+            None | Some((Trick::Grab | Trick::Throw | Trick::Launch | Trick::Shock, _)) => true,
             Some((Trick::Jump | Trick::Dash | Trick::Slide, _)) => {
                 self.now - self.began > t.moves.jump_push
             }
@@ -310,7 +313,8 @@ impl Moves {
             }
         } else {
             if let Some(at) = self.apart_since.take() {
-                if now - at <= m.window && self.active.is_none() {
+                let jumping = matches!(self.active, Some((Trick::Jump, _)));
+                if now - at <= m.window && self.free(t) && !jumping {
                     begin(self, Trick::Jump, m.jump_time);
                 }
             }
@@ -365,6 +369,8 @@ impl Moves {
             if power * m.charge_time >= m.charge_least {
                 self.power = power;
                 begin(self, Trick::Shock, m.shock_time);
+            } else {
+                begin(self, Trick::Launch, m.shock_time);
             }
         }
         self.hunkering = hunker;
@@ -542,7 +548,7 @@ impl Moves {
                         c.arms = Some(Arms::Swing);
                     }
                 }
-                Trick::Shock => {
+                Trick::Shock | Trick::Launch => {
                     c.strength = m.boost;
                     if now - self.began <= m.spin_push {
                         c.leap = Some(m.shock_hop);

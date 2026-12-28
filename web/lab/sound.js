@@ -120,6 +120,13 @@ export const VOICES = {
     },
   },
   charge: { apart: 0.1, buzz: 15, play: (l) => tone(180 + 260 * l, 240 + 420 * l, 0.22, 0.35, 'triangle') },
+  launch: {
+    apart: 0.1, buzz: 45, play: (l) => {
+      tone(110, 620, 0.22, 0.7 * l, 'triangle');
+      tone(150, 40, 0.2, 0.9 * l);
+      hiss('lowpass', 700, 2200, 0.18, 0.5 * l);
+    },
+  },
   shock: {
     apart: 0.1, buzz: 110, play: (l) => {
       tone(420, 30, 0.7, 1.1 * l);

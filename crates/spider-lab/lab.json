@@ -85,7 +85,7 @@
     "spin_tuck": 0.4,
     "spin_legs": 0.3,
     "charge_time": 1.1,
-    "charge_least": 0.2,
+    "charge_least": 0.3,
     "shock_time": 0.35,
     "shock_hop": 1.6,
     "boost": 2.0
@@ -139,6 +139,9 @@
     "shock_throw": [6.0, 11.0],
     "shock_lift": 0.9,
     "shock_bolts": 0.6,
+    "launch_reach": 4.2,
+    "launch_in": 3.0,
+    "launch_up": 13.0,
     "combo_gap": 1.6
   },
   "grip": {
@@ -157,7 +160,10 @@
   "combos": [
     { "name": "METEOR", "moves": ["JUMP", "SHOCK WAVE"], "points": 150 },
     { "name": "TORNADO", "moves": ["JUMP", "LEG SPIN"], "points": 100 },
-    { "name": "BATTER UP", "moves": ["SHOCK WAVE", "LEG SPIN"], "points": 150 },
+    { "name": "BATTER UP", "moves": ["LAUNCH", "LEG SPIN"], "points": 150 },
+    { "name": "SKY STOMP", "moves": ["LAUNCH", "JUMP"], "points": 150 },
+    { "name": "SKYFALL", "moves": ["LAUNCH", "JUMP", "SHOCK WAVE"], "points": 300 },
+    { "name": "WHIRLWIND", "moves": ["SHOCK WAVE", "LEG SPIN"], "points": 100 },
     { "name": "CANNONBALL", "moves": ["DASH", "THROW"], "points": 150 },
     { "name": "PINBALL", "moves": ["DASH", "LEG SPIN", "DASH"], "points": 200 },
     { "name": "HAMMER THROW", "moves": ["GRAB", "LEG SPIN", "THROW"], "points": 250 }

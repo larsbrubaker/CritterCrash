@@ -4,6 +4,7 @@ use glam::{Vec2, Vec3};
 use spider_lab::ik::wrap;
 use spider_lab::lab::STEP;
 use spider_lab::moves::Trick;
+use spider_lab::rig::Pose;
 use spider_lab::{Lab, Place, Sticks, Tuning};
 
 const LEFT: Sticks = both(-1.0, 0.0);
@@ -186,4 +187,28 @@ fn a_fall_drops_what_it_holds() {
     lab.start_at(0);
     assert!(lab.room.things.in_hand(&lab.world).is_none());
     rest(&mut lab, 1.0);
+}
+
+/// A quick squeeze pops the crates up, and a jump or a spin meets them there.
+#[test]
+fn what_is_launched_can_be_hit_in_the_air() {
+    let mut lab = by_the_crates();
+    let highest = |lab: &Lab| {
+        let parts = lab.room.things.all[0].parts.iter().filter(|p| !p.gone);
+        let high = parts.map(|p| Pose::of(&lab.world, p.body).at.z);
+        high.fold(0.0, f32::max)
+    };
+    let before = highest(&lab);
+    flick(&mut lab, TOGETHER);
+    assert_eq!(trick(&lab), Some(Trick::Launch));
+    rest(&mut lab, 0.5);
+    assert!(highest(&lab) > before + 1.5, "up from {before}");
+    for (next, name) in [(APART, "SKY STOMP"), (LEFT, "BATTER UP")] {
+        let mut lab = by_the_crates();
+        flick(&mut lab, TOGETHER);
+        rest(&mut lab, 0.3);
+        flick(&mut lab, next);
+        rest(&mut lab, 1.5);
+        assert_eq!(lab.combo().map(|c| c.0), Some(name));
+    }
 }

@@ -111,10 +111,11 @@ pub enum Sound {
     Down,
     Dash,
     Jump,
-    /// The fighting moves (`fight`): a leg spin, a third more of a charge, a shock wave, something
+    /// The fighting moves (`fight`): a leg spin, a third more of a charge, a launch, a shock wave, something
     /// picked up, and thrown; and a combo won.
     Spin,
     Charge,
+    Launch,
     Shock,
     Grab,
     Throw,
@@ -138,6 +139,7 @@ impl Sound {
             Sound::Jump => "jump",
             Sound::Spin => "spin",
             Sound::Charge => "charge",
+            Sound::Launch => "launch",
             Sound::Shock => "shock",
             Sound::Grab => "grab",
             Sound::Throw => "throw",
