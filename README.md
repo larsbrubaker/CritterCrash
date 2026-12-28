@@ -59,3 +59,7 @@ Each command asks for the value, so it is never written in a file or a shell his
 | [Docs/PROTO_PHYSICS.md](Docs/PROTO_PHYSICS.md) | The spider lab: how the walking works, controls, the course |
 | [Docs/ENGINE.md](Docs/ENGINE.md) | The shared engine for all our games: what goes in it, how we split it out of XRPG |
 | [Docs/PLATFORM.md](Docs/PLATFORM.md) | What ObliterHex uses of the Great Friends Games platform |
+
+## License
+
+[MIT](LICENSE).

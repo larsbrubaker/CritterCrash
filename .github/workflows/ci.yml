@@ -22,8 +22,6 @@ jobs:
         with:
           lfs: true
       - uses: ./.github/actions/workspace
-        with:
-          engine-deploy-key: ${{ secrets.GFG_ENGINE_DEPLOY_KEY }}
       - uses: Swatinem/rust-cache@v2
       - name: Gates
         run: scripts/gates.sh
@@ -50,8 +48,6 @@ jobs:
         with:
           lfs: true
       - uses: ./.github/actions/workspace
-        with:
-          engine-deploy-key: ${{ secrets.GFG_ENGINE_DEPLOY_KEY }}
       # Its own cache: this job builds the release wasm, the gates job the debug workspace.
       - uses: Swatinem/rust-cache@v2
         with:
