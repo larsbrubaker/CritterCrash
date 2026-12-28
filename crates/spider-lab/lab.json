@@ -54,7 +54,8 @@
     "reach_down": 0.12,
     "foot_slip": 0.3,
     "arm_raise": [1.7, 0.75, 0.9],
-    "arm_strike": [2.3, 0.6, -0.9]
+    "arm_strike": [2.3, 0.6, -0.9],
+    "arm_swing": [2.2, 0.5, -0.1]
   },
   "assist": { "level": 0.25, "turn": 1.0, "min_feet": 2 },
   "moves": {
@@ -78,6 +79,15 @@
     "jump_push": 0.18,
     "jump_time": 0.5,
     "hunker_drop": 0.3,
+    "spin_time": 0.5,
+    "spin_push": 0.1,
+    "spin_hop": 2.6,
+    "spin_tuck": 0.4,
+    "spin_legs": 0.3,
+    "charge_time": 1.1,
+    "charge_least": 0.2,
+    "shock_time": 0.35,
+    "shock_hop": 1.6,
     "boost": 2.0
   },
   "rollers": { "sight": 9.0, "speed": 3.2, "accel": 7.0, "pop_blow": 1.6, "touch": 0.12 },
@@ -116,8 +126,42 @@
     "kick": 1.7,
     "crush": 4.2,
     "crush_size": 1.1,
-    "light": 25.0
+    "light": 25.0,
+    "land": 3.0,
+    "land_reach": 2.0,
+    "land_throw": 7.0
   },
+  "fight": {
+    "spin_pull": 14.0,
+    "spin_reach": 3.0,
+    "spin_throw": 10.0,
+    "shock_reach": [3.4, 7.5],
+    "shock_throw": [6.0, 11.0],
+    "shock_lift": 0.9,
+    "shock_bolts": 0.6,
+    "combo_gap": 1.6
+  },
+  "grip": {
+    "reach": 3.8,
+    "longest": 3.3,
+    "heaviest": 110.0,
+    "back": -0.1,
+    "pull": 14.0,
+    "fastest": 34.0,
+    "throw": 17.0,
+    "swung": 1.5,
+    "cone": 0.86,
+    "far": 18.0,
+    "time": 0.3
+  },
+  "combos": [
+    { "name": "METEOR", "moves": ["JUMP", "SHOCK WAVE"], "points": 150 },
+    { "name": "TORNADO", "moves": ["JUMP", "LEG SPIN"], "points": 100 },
+    { "name": "BATTER UP", "moves": ["SHOCK WAVE", "LEG SPIN"], "points": 150 },
+    { "name": "CANNONBALL", "moves": ["DASH", "THROW"], "points": 150 },
+    { "name": "PINBALL", "moves": ["DASH", "LEG SPIN", "DASH"], "points": 200 },
+    { "name": "HAMMER THROW", "moves": ["GRAB", "LEG SPIN", "THROW"], "points": 250 }
+  ],
   "round": {
     "seconds": 75.0,
     "piece": 10,

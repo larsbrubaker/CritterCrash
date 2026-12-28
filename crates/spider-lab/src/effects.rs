@@ -194,6 +194,26 @@ impl Effects {
         }
     }
 
+    /// A wave of glowing balls of `color` racing out over the ground as far as `reach`.
+    pub fn wave(&mut self, at: Vec3, reach: f32, color: u32) {
+        let count = 28;
+        for k in 0..count {
+            let a = k as f32 / count as f32 * std::f32::consts::TAU;
+            let out = Vec3::new(a.cos(), a.sin(), 0.0);
+            self.add(Particle {
+                look: Look::Spark,
+                at: at + out * 0.8 + Vec3::Z * 0.2,
+                // A spark slows as it goes: about a third of its speed is how far it comes.
+                velocity: out * (reach * 3.6) + Vec3::Z * 1.2,
+                age: 0.0,
+                life: 0.5,
+                size: 0.55,
+                color,
+                spin: 0.0,
+            });
+        }
+    }
+
     /// Moves every particle on by `dt` seconds and drops the spent ones.
     pub fn update(&mut self, dt: f32) {
         for p in &mut self.particles {

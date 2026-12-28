@@ -14,6 +14,8 @@
 //! - `steer`: one thumb, or the tilt of the device, to the way to go.
 //! - `room`: the course: islands, things to break, a bridge, rollers, a seesaw, the goal.
 //! - `yard`: an open yard of things to knock down; `bolts`: what comes apart, and how.
+//! - `fight`: the leg spin, the shock wave, grab and throw; `grip`: what is in hand; `combo`: moves in
+//!   a row.
 //! - `round`: so many seconds in the yard to wreck all you can, for points.
 //! - `effects`: dust, shards and sparks, for the eye.
 //! - `camera`: the camera that turns with the spider and pulls back with speed.
@@ -25,8 +27,11 @@
 pub mod b3;
 pub mod bolts;
 pub mod camera;
+pub mod combo;
 pub mod controller;
 pub mod effects;
+pub mod fight;
+pub mod grip;
 pub mod hud;
 pub mod ik;
 pub mod lab;

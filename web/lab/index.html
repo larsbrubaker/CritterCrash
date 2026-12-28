@@ -25,14 +25,32 @@
     color: #38e8ff; font: 600 16px system-ui, sans-serif; letter-spacing: 0.08em;
   }
   #status.ready {
-    pointer-events: auto; background: rgba(10, 14, 31, 0.55); color: #ffc23d; font-size: 30px;
-    padding-top: 40vh;
+    pointer-events: auto; background: rgba(10, 14, 31, 0.88); color: #ffc23d; font-size: 30px;
   }
+  #moves {
+    display: grid; grid-template-columns: auto auto; gap: 4px 14px; margin: 0 0 14px;
+    color: #f8faff; font-size: 15px; letter-spacing: 0;
+  }
+  #moves dt { color: #38e8ff; text-align: right; }
+  #moves dd { margin: 0; }
 </style>
 </head>
 <body>
 <canvas id="game" tabindex="0"></canvas>
 <div id="status">SPIDER LAB</div>
+<template id="lesson">
+  <div>
+    <dl id="moves">
+      <dt>Walk and turn</dt><dd>both thumbs up, one up</dd>
+      <dt>Dash</dt><dd>both up, twice</dd>
+      <dt>Jump</dt><dd>pull apart, let go</dd>
+      <dt>Leg spin</dt><dd>flick both sideways</dd>
+      <dt>Shock wave</dt><dd>squeeze together, hold, let go</dd>
+      <dt>Grab, throw</dt><dd>flick both back, flick both up</dd>
+    </dl>
+    <div style="text-align: center">TAP TO PLAY</div>
+  </div>
+</template>
 <script type="module">
   import init from './pkg/spider_lab_web.js';
   import { hear } from './sound.js';
@@ -53,7 +71,7 @@
     // A browser lets a page make sound once a finger has come off the screen, and thumbs that go
     // down on the sticks stay there: so a phone is asked for one tap first.
     if (matchMedia('(pointer: coarse)').matches) {
-      status.textContent = 'TAP TO PLAY';
+      status.replaceChildren(document.getElementById('lesson').content);
       status.className = 'ready';
       status.addEventListener('click', play, { once: true });
     } else {

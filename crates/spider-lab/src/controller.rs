@@ -47,6 +47,8 @@ pub enum Arms {
     Raised,
     /// Driven down and forward, to hit what is ahead.
     Strike,
+    /// Held out long, to sweep round with the hull.
+    Swing,
 }
 
 /// What the moves ask of the legs this step.
@@ -70,6 +72,10 @@ pub struct Command {
     pub arms: Option<Arms>,
     /// Every leg held stiff where it stands (a skid on locked legs).
     pub brace: bool,
+    /// Every leg taken off the ground, its boot this far over where it stands, metres (0: not).
+    pub tuck: f32,
+    /// The turn is given by an outside hand in full, feet down or not: a spin in the air.
+    pub whirl: bool,
     /// The thruster's burn: a push on the hull itself, forward, as the acceleration it gives
     /// the whole spider (metres a second each second). The one force that is not the legs'
     /// (or the assist's): it is the jet on the hull's back, and the screen shows it burning.
@@ -88,6 +94,8 @@ impl Default for Command {
             leap: None,
             arms: None,
             brace: false,
+            tuck: 0.0,
+            whirl: false,
             thrust: 0.0,
         }
     }
@@ -385,7 +393,13 @@ impl Controller {
         let help = if helped { self.assist.min(1.0) } else { 0.0 };
         // It holds the turn more firmly than the rest. Three legs swinging round together kick the
         // hull back the other way, just as the feet they leave carry too little to grip.
-        let help_turn = if helped { t.assist.turn.max(help) } else { 0.0 };
+        let help_turn = if cmd.whirl {
+            1.0
+        } else if helped {
+            t.assist.turn.max(help)
+        } else {
+            0.0
+        };
         let hand = Wrench {
             force: wrench.force * help,
             moment: (wrench.moment.truncate() * help).extend(wrench.moment.z * help_turn),
@@ -413,7 +427,7 @@ impl Controller {
         self.standing = [false; 6];
         self.loads = [0.0; 6];
         for i in 0..6 {
-            if !self.feet_down[i] || arm(i) || cmd.brace {
+            if !self.feet_down[i] || arm(i) || cmd.brace || cmd.tuck > 0.0 {
                 self.held[i] = 0.0;
                 continue;
             }
@@ -454,9 +468,14 @@ impl Controller {
                     Some(Arms::Raised) => {
                         Vec3::new(b.arm_raise[0], side * b.arm_raise[1], b.arm_raise[2])
                     }
+                    Some(Arms::Swing) => {
+                        Vec3::new(b.arm_swing[0], side * b.arm_swing[1], b.arm_swing[2])
+                    }
                     _ => Vec3::new(b.arm_strike[0], side * b.arm_strike[1], b.arm_strike[2]),
                 };
                 target = hull.apply(local);
+            } else if cmd.tuck > 0.0 {
+                target = hull.apply(rest_foot(t, i) + Vec3::Z * cmd.tuck);
             } else if cmd.brace {
                 target = hull.apply(rest_foot(t, i) + Vec3::Z * cmd.rise.min(0.0).abs());
             } else if late[i] {
@@ -502,6 +521,7 @@ impl Controller {
                     // would vault the hull over it.
                     let landing = !arm(i)
                         && !cmd.brace
+                        && cmd.tuck == 0.0
                         && (feet[i].lift < self.lifts[i] || feet[i].lift == 0.0);
                     // Nor does a trick make a landing any harder.
                     let strength = if landing {
@@ -515,7 +535,7 @@ impl Controller {
             self.lifts[i] = feet[i].lift;
         }
 
-        if helped {
+        if helped || cmd.whirl {
             body_apply_force_to_center(world, rig.hull, b3::v(hand.force), true);
             body_apply_torque(world, rig.hull, b3::v(hand.moment), true);
         }

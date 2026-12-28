@@ -67,6 +67,8 @@ pub struct Enemy {
     pub alive: bool,
     /// Its velocity after the last step, to see a blow.
     pub velocity: Vec3,
+    /// One of the spider's moves reached it.
+    pub struck: bool,
 }
 
 /// Wood, crates, bricks: light and grippy.
@@ -368,6 +370,7 @@ impl Room {
                 radius,
                 alive: true,
                 velocity: Vec3::ZERO,
+                struck: false,
             });
         }
 

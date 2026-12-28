@@ -330,6 +330,40 @@ fn pointer(lab: &Lab, hull: Vec3, out: &mut Vec<Instance>) {
     }
 }
 
+/// While the shock wave charges, a ring of lights on the ground as far out as it will reach.
+fn charge(lab: &Lab, hull: Vec3, out: &mut Vec<Instance>) {
+    let Some(power) = lab.moves.charge(&lab.tuning) else {
+        return;
+    };
+    let Some(ground) = b3_ground(lab, hull) else {
+        return;
+    };
+    let reach = lab.shock_reach(power);
+    let full = power >= 1.0;
+    let color = if full { colors::BOLT } else { colors::GOAL };
+    let count = 26;
+    for k in 0..count {
+        let a = k as f32 / count as f32 * std::f32::consts::TAU + lab.time() * 1.5;
+        let at = ground + Vec3::new(a.cos(), a.sin(), 0.0) * reach + Vec3::Z * 0.12;
+        let size = 0.2
+            + 0.2 * power
+            + if full {
+                0.08 * (lab.time() * 20.0).sin()
+            } else {
+                0.0
+            };
+        out.push(
+            Instance::new(
+                Shape::Sphere,
+                placed(at, Quat::IDENTITY, Vec3::splat(size)),
+                srgb(color),
+            )
+            .glowing(1.0)
+            .without_outline(),
+        );
+    }
+}
+
 /// The camera for a picture `aspect` wide per unit high.
 pub fn camera(lab: &Lab, aspect: f32) -> Camera {
     let hull = lab.rig.hull_pose(&lab.world);
@@ -355,6 +389,7 @@ pub fn scene(lab: &Lab, aspect: f32) -> Scene {
     things(lab, &mut instances);
     marks(lab, &mut instances);
     pointer(lab, hull.at, &mut instances);
+    charge(lab, hull.at, &mut instances);
     rollers(lab, &mut instances);
 
     // The spider's shadow: smaller the higher it is off the ground.

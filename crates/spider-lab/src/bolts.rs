@@ -26,6 +26,7 @@ use box3d_rust::{BodyId, JointId};
 use glam::{Quat, Vec3};
 
 use crate::b3::{self, Stuff};
+use crate::grip::Grip;
 use crate::rig::Pose;
 use crate::tuning::BoltTuning;
 
@@ -49,15 +50,17 @@ pub struct Part {
     /// Seconds from being knocked from its place to bursting.
     pub lasts: f32,
     pub gone: bool,
-    home: Vec3,
+    pub(crate) home: Vec3,
     /// Tied to the ground, through whatever links.
-    held: bool,
-    knocked: Option<f32>,
+    pub(crate) held: bool,
+    pub(crate) knocked: Option<f32>,
     /// How long the runner has leaned on it, seconds.
     leaned: f32,
     velocity: Vec3,
     /// The runner has thrown it already.
-    kicked: bool,
+    pub(crate) kicked: bool,
+    /// Somebody has it in hand (`grip`).
+    pub(crate) carried: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -74,11 +77,11 @@ pub struct Bolt {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Link {
+pub(crate) struct Link {
     joint: JointId,
     /// The parts it joins; None is the ground.
-    a: Option<usize>,
-    b: usize,
+    pub(crate) a: Option<usize>,
+    pub(crate) b: usize,
     bolt: Option<usize>,
     live: bool,
 }
@@ -115,6 +118,13 @@ pub struct Blast {
     pub radius: f32,
     /// How fast it throws what is loose at its middle, metres a second; half that at its edge.
     pub throw: f32,
+    /// How much of that goes upward.
+    pub lift: f32,
+    /// It goes round, counter-clockwise (1) or clockwise (-1), and not only outward (0): what it
+    /// reaches is thrown along the way it goes.
+    pub swirl: f32,
+    /// How far from it bolts are knocked out, metres.
+    pub bolts: f32,
 }
 
 /// Who is in among the things: loose parts burst when walked into, and nothing stands up again on top of them.
@@ -195,6 +205,7 @@ impl Site<'_> {
             leaned: 0.0,
             velocity: Vec3::ZERO,
             kicked: false,
+            carried: false,
         });
         self.parts.len() - 1
     }
@@ -327,7 +338,7 @@ impl Thing {
     }
 
     /// Breaks the links `which` picks.
-    fn cut(&mut self, world: &mut World, which: impl Fn(&Link) -> bool) {
+    pub(crate) fn cut(&mut self, world: &mut World, which: impl Fn(&Link) -> bool) {
         let mut any = false;
         for l in self.links.iter_mut().filter(|l| l.live) {
             if which(l) {
@@ -342,7 +353,7 @@ impl Thing {
     }
 
     /// Takes a part out of the world, and whatever joined it.
-    fn remove(&mut self, world: &mut World, part: usize) {
+    pub(crate) fn remove(&mut self, world: &mut World, part: usize) {
         self.cut(world, |l| l.a == Some(part) || l.b == part);
         self.parts[part].gone = true;
         destroy_body(world, self.parts[part].body);
@@ -367,19 +378,20 @@ impl Thing {
     }
 }
 
-/// Throws a body the way `way` over the ground at `speed` metres a second, up a little and tumbling;
+/// Throws a body the way `way` over the ground at `speed` metres a second, up by `lift` times that
+/// and tumbling;
 /// one heavier than `light` kilograms goes slower.
-pub fn throw(world: &mut World, body: BodyId, way: Vec3, speed: f32, light: f32) {
+pub fn throw(world: &mut World, body: BodyId, way: Vec3, speed: f32, light: f32, lift: f32) {
     let way = way.truncate().normalize_or_zero().extend(0.0);
     let speed = speed * (light / body_get_mass(world, body).max(1e-3)).min(1.0);
-    let going = way * speed + Vec3::Z * (0.5 * speed);
+    let going = way * speed + Vec3::Z * (lift * speed);
     body_set_linear_velocity(world, body, b3::v(going));
     let tumble = (Vec3::Z.cross(way) + Vec3::Z * 0.3) * speed;
     body_set_angular_velocity(world, body, b3::v(tumble));
 }
 
 /// How far a point is from a part, metres.
-fn off(world: &World, part: &Part, point: Vec3) -> f32 {
+pub(crate) fn off(world: &World, part: &Part, point: Vec3) -> f32 {
     let p = Pose::of(world, part.body);
     let local = p.turn.inverse() * (point - p.at);
     let half = part.size / 2.0;
@@ -390,6 +402,8 @@ fn off(world: &World, part: &Part, point: Vec3) -> f32 {
 #[derive(Default)]
 pub struct Things {
     pub all: Vec<Thing>,
+    /// What is in hand, and what has been thrown and not landed yet (`grip`).
+    pub(crate) grip: Grip,
 }
 
 impl Things {
@@ -418,14 +432,18 @@ impl Things {
         (now, dt): (f32, f32),
         floor: f32,
         strikers: &[Striker],
-        blast: Option<Blast>,
+        blasts: &[Blast],
         runner: Runner,
     ) -> Vec<Event> {
         let mut events = Vec::new();
+        // What was thrown strikes like anyone else, and lands with a blow of its own.
+        let (thrown, landed) = self.fly(world, t, now, floor, &mut events);
+        let strikers = &[strikers, &thrown].concat();
+        let blasts = &[blasts, &landed].concat();
         for thing in &mut self.all {
-            thing.pop_bolts(world, t, (now, dt), strikers, blast, &mut events);
-            if let Some(blast) = blast {
-                thing.blow(world, t, blast);
+            thing.pop_bolts(world, t, (now, dt), strikers, blasts, &mut events);
+            for blast in blasts {
+                thing.blow(world, t, blast, &mut events);
             }
             thing.move_parts(world, t, (now, dt), floor, runner, &mut events);
             let cleared = thing.parts.iter().all(|p| p.gone || !p.moving);
@@ -462,7 +480,7 @@ impl Thing {
         t: &BoltTuning,
         (now, dt): (f32, f32),
         strikers: &[Striker],
-        blast: Option<Blast>,
+        blasts: &[Blast],
         events: &mut Vec<Event>,
     ) {
         for i in 0..self.bolts.len() {
@@ -481,7 +499,7 @@ impl Thing {
             self.bolts[i].leaned = leaned;
             let struck =
                 leaned > t.lean || touching.any(|s| (s.velocity - moving).length() > t.strike);
-            let blown = blast.is_some_and(|b| (b.at - at).length() < b.radius);
+            let blown = blasts.iter().any(|b| (b.at - at).length() < b.bolts);
             if !(struck || blown || self.pull(world, i) > bolt.holds) {
                 continue;
             }
@@ -499,13 +517,24 @@ impl Thing {
     }
 
     /// Throws every loose part a blast reaches.
-    fn blow(&mut self, world: &mut World, t: &BoltTuning, blast: Blast) {
-        let loose = |p: &&Part| p.moving && !p.gone && !p.held;
+    fn blow(&mut self, world: &mut World, t: &BoltTuning, blast: &Blast, events: &mut Vec<Event>) {
+        let loose = |p: &&Part| p.moving && !p.gone && !p.held && !p.carried;
         for p in self.parts.iter().filter(loose) {
             let far = off(world, p, blast.at) / blast.radius;
             if far < 1.0 {
-                let way = Pose::of(world, p.body).at - blast.at;
-                throw(world, p.body, way, blast.throw * (1.0 - 0.5 * far), t.light);
+                let at = Pose::of(world, p.body).at;
+                let away = (at - blast.at).truncate().normalize_or_zero().extend(0.0);
+                let speed = blast.throw * (1.0 - 0.5 * far);
+                if blast.swirl != 0.0 {
+                    // It lasts longer than a step: what it has thrown already is left to fly.
+                    let going = b3::g(body_get_linear_velocity(world, p.body)).length();
+                    if going > 0.5 * speed * (t.light / body_get_mass(world, p.body)).min(1.0) {
+                        continue;
+                    }
+                    events.push(Event::Struck { at, speed });
+                }
+                let way = away + Vec3::Z.cross(away) * (1.3 * blast.swirl);
+                throw(world, p.body, way, speed, t.light, blast.lift);
             }
         }
     }
@@ -524,7 +553,7 @@ impl Thing {
         let over = self.down.is_some_and(|at| now - at > t.linger);
         for i in 0..self.parts.len() {
             let part = self.parts[i];
-            if part.gone || !part.moving {
+            if part.gone || !part.moving || part.carried {
                 continue;
             }
             let at = Pose::of(world, part.body).at;
@@ -559,7 +588,14 @@ impl Thing {
                 }
                 let away = (at - runner.at).truncate().normalize_or_zero();
                 let way = runner.velocity.truncate() / speed + away;
-                throw(world, part.body, way.extend(0.0), speed * t.kick, t.light);
+                throw(
+                    world,
+                    part.body,
+                    way.extend(0.0),
+                    speed * t.kick,
+                    t.light,
+                    0.5,
+                );
             }
             match part.knocked {
                 None => {

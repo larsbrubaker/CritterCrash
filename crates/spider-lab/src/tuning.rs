@@ -20,6 +20,9 @@ pub struct Tuning {
     pub feel: FeelTuning,
     pub bolts: BoltTuning,
     pub round: RoundTuning,
+    pub fight: FightTuning,
+    pub grip: GripTuning,
+    pub combos: Vec<ComboTuning>,
     pub camera: CameraTuning,
     pub hand: HandTuning,
 }
@@ -175,6 +178,7 @@ pub struct BalanceTuning {
     /// side, up, from the hull's centre.
     pub arm_raise: [f32; 3],
     pub arm_strike: [f32; 3],
+    pub arm_swing: [f32; 3],
 }
 
 /// The balance assist (`controller`): an outside hand on the hull while feet are down.
@@ -223,6 +227,20 @@ pub struct MoveTuning {
     pub jump_push: f32,
     pub jump_time: f32,
     pub hunker_drop: f32,
+    /// Leg spin: how long once round takes, how long its hop pushes off, how fast up, and how far
+    /// its legs are tucked up.
+    pub spin_time: f32,
+    pub spin_push: f32,
+    pub spin_hop: f32,
+    pub spin_tuck: f32,
+    /// When its legs come down again to land.
+    pub spin_legs: f32,
+    /// Shock wave: seconds to charge it fully, the least that counts, how long it lasts and how
+    /// fast the spider hops with it.
+    pub charge_time: f32,
+    pub charge_least: f32,
+    pub shock_time: f32,
+    pub shock_hop: f32,
     /// Motors' strength while a trick needs it, times their usual torque.
     pub boost: f32,
 }
@@ -277,6 +295,59 @@ pub struct BoltTuning {
     /// The heaviest part that is thrown at the full speed, kilograms: twice as heavy goes half
     /// as fast.
     pub light: f32,
+    /// Something thrown has landed when its speed changes this much in a step, metres a second: it
+    /// throws what is loose this far from its side, at this speed.
+    pub land: f32,
+    pub land_reach: f32,
+    pub land_throw: f32,
+}
+
+/// The fighting moves (`fight`).
+#[derive(Clone, Debug, Deserialize)]
+pub struct FightTuning {
+    /// How hard a leg spin is pulled to where it should be by now, per second.
+    pub spin_pull: f32,
+    /// How far from the hull's middle it reaches, and how fast it bats things away.
+    pub spin_reach: f32,
+    pub spin_throw: f32,
+    /// A shock wave's reach and the speed it throws at, with the least charge and the most; how much
+    /// of that goes up; and how much of the reach knocks bolts out.
+    pub shock_reach: [f32; 2],
+    pub shock_throw: [f32; 2],
+    pub shock_lift: f32,
+    pub shock_bolts: f32,
+    /// The most seconds between the moves of a combo, and from its last to what that hits.
+    pub combo_gap: f32,
+}
+
+/// Grab and throw (`grip`).
+#[derive(Clone, Debug, Deserialize)]
+pub struct GripTuning {
+    /// How far off something may be to be picked up, metres, and the longest and heaviest that can.
+    pub reach: f32,
+    pub longest: f32,
+    pub heaviest: f32,
+    /// How far ahead of the hull's middle it is carried.
+    pub back: f32,
+    /// How fast it is pulled to where it is carried, per second, and at the most, metres a second.
+    pub pull: f32,
+    pub fastest: f32,
+    /// How fast it is thrown over the ground, metres a second, and how many times that after a spin.
+    pub throw: f32,
+    pub swung: f32,
+    /// A throw goes at what is within this much of the way it faces (a cosine) and this near.
+    pub cone: f32,
+    pub far: f32,
+    /// How long the grab and the throw show, seconds.
+    pub time: f32,
+}
+
+/// Moves in a row that are worth something (`combo`): their names, as `Trick::name` has them.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComboTuning {
+    pub name: String,
+    pub moves: Vec<String>,
+    pub points: u32,
 }
 
 /// A round in the yard (`round`).

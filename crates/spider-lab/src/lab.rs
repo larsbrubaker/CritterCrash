@@ -20,8 +20,10 @@ use glam::{Vec2, Vec3};
 use crate::b3;
 use crate::bolts::{throw, Blast, Event, Runner, Striker};
 use crate::camera::Follow;
+use crate::combo::Combos;
 use crate::controller::Controller;
 use crate::effects::Effects;
+use crate::fight::Fight;
 use crate::moves::{Moves, Sticks, Trick};
 use crate::rig::{Pose, Rig};
 use crate::room::{colors, Kind, Room};
@@ -109,6 +111,14 @@ pub enum Sound {
     Down,
     Dash,
     Jump,
+    /// The fighting moves (`fight`): a leg spin, a third more of a charge, a shock wave, something
+    /// picked up, and thrown; and a combo won.
+    Spin,
+    Charge,
+    Shock,
+    Grab,
+    Throw,
+    Combo,
     /// The last seconds, one by one, and the end.
     Tick,
     End,
@@ -126,6 +136,12 @@ impl Sound {
             Sound::Down => "down",
             Sound::Dash => "dash",
             Sound::Jump => "jump",
+            Sound::Spin => "spin",
+            Sound::Charge => "charge",
+            Sound::Shock => "shock",
+            Sound::Grab => "grab",
+            Sound::Throw => "throw",
+            Sound::Combo => "combo",
             Sound::Tick => "tick",
             Sound::End => "end",
         }
@@ -174,12 +190,12 @@ pub struct Lab {
     /// The sticks this frame, for the screen to show.
     sticks: Sticks,
     /// How hard the camera shakes now, 0 to 1.
-    shake: f32,
+    pub(crate) shake: f32,
     /// The hull's velocity and which legs stood after the last step, to see blows and
     /// footfalls.
     hull_velocity: Vec3,
     stood: [bool; 6],
-    messages: Vec<String>,
+    pub(crate) messages: Vec<String>,
     place: Place,
     /// The boots after the last step, to know how fast they move.
     boots: Option<[Vec3; 6]>,
@@ -196,6 +212,13 @@ pub struct Lab {
     falling: f32,
     /// The round, in the yard.
     pub round: Option<Round>,
+    /// The fighting moves, their blows for the coming step, and the moves done in a row.
+    pub fight: Fight,
+    pub(crate) blasts: Vec<Blast>,
+    pub(crate) combos: Combos,
+    pub combos_won: u32,
+    /// The last combo won and when.
+    combo: Option<(String, f32)>,
     sounds: Vec<(Sound, f32)>,
 }
 
@@ -254,6 +277,11 @@ impl Lab {
             round_by: 0.0,
             falling: 0.0,
             round,
+            fight: Fight::default(),
+            blasts: Vec::new(),
+            combos: Combos::default(),
+            combos_won: 0,
+            combo: None,
             sounds: Vec::new(),
         }
     }
@@ -285,6 +313,12 @@ impl Lab {
     fn respawn(&mut self) {
         let assist = self.controller.assist;
         let at = self.room.checkpoints[self.run.checkpoint];
+        // Whatever it had in hand falls.
+        self.room
+            .things
+            .hurl(&mut self.world, Vec3::ZERO, self.time);
+        self.fight.whirl = None;
+        self.blasts.clear();
         self.rig.remove(&mut self.world);
         self.rig = Rig::build(&mut self.world, &self.tuning, at, 0.0);
         self.controller = Controller::new(&self.tuning, &self.world, &self.rig);
@@ -298,7 +332,7 @@ impl Lab {
         self.falling = 0.0;
     }
 
-    fn hear(&mut self, sound: Sound, loud: f32) {
+    pub(crate) fn hear(&mut self, sound: Sound, loud: f32) {
         if self.sounds.len() < MOST_SOUNDS {
             self.sounds.push((sound, loud.clamp(0.0, 1.0)));
         }
@@ -312,7 +346,7 @@ impl Lab {
         }
     }
 
-    fn count(&mut self, points: u32, at: Vec3) {
+    pub(crate) fn count(&mut self, points: u32, at: Vec3) {
         if let Some(round) = &mut self.round {
             round.count(points, at, &self.tuning.round);
         }
@@ -368,8 +402,8 @@ impl Lab {
         };
         cmd.yaw_rate += self.glance(cmd.velocity.x);
         if let Some(t) = started {
-            self.last_trick = Some((t, self.time));
-            self.messages.push(format!("trick:{}", t.name()));
+            self.name_trick(t);
+            self.begin_move(t);
             match t {
                 Trick::Dash => self.hear(Sound::Dash, 0.8),
                 Trick::Jump => self.hear(Sound::Jump, 0.7),
@@ -377,6 +411,7 @@ impl Lab {
                 _ => {}
             }
         }
+        self.fight(&mut cmd);
         self.burn = (cmd.thrust / self.tuning.moves.dash_thrust.max(1e-3)).clamp(0.0, 1.0);
         self.controller
             .step(&self.tuning, &mut self.world, &self.rig, &cmd, STEP);
@@ -387,7 +422,8 @@ impl Lab {
         // Two sticks steer from the spider's own seat, so the camera turns with it. One hand
         // points at the screen, so the camera keeps looking along the course.
         let yaw = match input {
-            Input::Sticks(_) => self.heading(),
+            // It does not go round with a leg spin.
+            Input::Sticks(_) => self.fight.whirl.map_or_else(|| self.heading(), |w| w.from),
             Input::Hand(_) => 0.0,
         };
         self.follow
@@ -396,6 +432,23 @@ impl Lab {
         self.notice_course(&hull);
         self.things(&hull);
         self.run_round();
+    }
+
+    /// Has the screen and the phone say a trick's name.
+    pub(crate) fn name_trick(&mut self, trick: Trick) {
+        self.last_trick = Some((trick, self.time));
+        self.messages.push(format!("trick:{}", trick.name()));
+    }
+
+    pub(crate) fn show_combo(&mut self, name: String) {
+        self.combo = Some((name, self.time));
+    }
+
+    /// The last combo won and how many seconds ago.
+    pub fn combo(&self) -> Option<(&str, f32)> {
+        self.combo
+            .as_ref()
+            .map(|(n, at)| (n.as_str(), self.time - at))
     }
 
     /// The turn a rail close ahead gives a spider going forward at `speed`, so that it runs along the
@@ -448,7 +501,7 @@ impl Lab {
 
     /// Whether the spider came down on the ground this step, by a slam or from the air: where,
     /// how far that reaches and how hard it throws what is loose.
-    fn landing(&mut self, hull: &Pose) -> Option<Blast> {
+    pub(crate) fn landing(&mut self, hull: &Pose) -> Option<Blast> {
         let f = &self.tuning.feel;
         let up = b3::g(body_get_linear_velocity(&self.world, self.rig.hull)).z;
         let ground = self.controller.ground();
@@ -460,6 +513,9 @@ impl Lab {
                 at: Vec3::new(at.x, at.y, ground + 0.3),
                 radius: self.tuning.bolts.slam_reach,
                 throw: f.slam_throw,
+                lift: 0.5,
+                swirl: 0.0,
+                bolts: self.tuning.bolts.slam_reach,
             });
         }
         // It has landed when something breaks its fall, be that the ground or the top of a pile. A
@@ -471,6 +527,9 @@ impl Lab {
                     at: Vec3::new(hull.at.x, hull.at.y, ground + 0.3),
                     radius: f.stomp_reach,
                     throw: f.stomp_throw,
+                    lift: 0.5,
+                    swirl: 0.0,
+                    bolts: f.stomp_reach,
                 });
             }
             self.falling = 0.0;
@@ -486,7 +545,7 @@ impl Lab {
 
     /// The spider's blows on what comes apart, and what came of them.
     fn things(&mut self, hull: &Pose) {
-        let blast = self.landing(hull);
+        let blasts = self.blows(hull);
         let Some(ground) = self.room.ground else {
             return;
         };
@@ -516,12 +575,21 @@ impl Lab {
             (self.time, STEP),
             self.room.floor,
             &strikers,
-            blast,
+            &blasts,
             runner,
         );
         let points = self.tuning.round.clone();
-        if blast.is_some() && !events.is_empty() {
+        if blasts.iter().any(|b| b.swirl == 0.0) && !events.is_empty() {
             self.hold(1.0);
+        }
+        let hit = |e: &Event| {
+            matches!(
+                e,
+                Event::Popped { .. } | Event::Struck { .. } | Event::Knocked { .. }
+            )
+        };
+        if events.iter().any(hit) {
+            self.combo_hit();
         }
         for event in events {
             match event {
@@ -575,7 +643,7 @@ impl Lab {
         for e in self.room.enemies.iter_mut().filter(|e| e.alive) {
             let p = Pose::of(&self.world, e.body);
             let v = b3::g(body_get_linear_velocity(&self.world, e.body));
-            let struck = (v - e.velocity).length() > r.pop_blow;
+            let struck = e.struck || (v - e.velocity).length() > r.pop_blow;
             e.velocity = v;
             // It bursts on the spider too: one knock each, never a shoving match.
             let reach = self.tuning.body.radius + e.radius + r.touch;
@@ -672,7 +740,7 @@ impl Lab {
             if speed > self.tuning.bolts.kick_from {
                 let way = going / speed + (at - hull.at).normalize_or_zero();
                 let (kick, light) = (self.tuning.bolts.kick, self.tuning.bolts.light);
-                throw(&mut self.world, body, way, speed * kick, light);
+                throw(&mut self.world, body, way, speed * kick, light, 0.5);
                 let hard = (speed / self.tuning.moves.dash_speed).clamp(0.2, 1.0);
                 self.hold(hard);
                 self.hear(Sound::Hit, hard);

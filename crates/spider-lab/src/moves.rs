@@ -12,7 +12,14 @@
 //! | Rear up | held apart longer than a window |
 //! | Slam | snapped forward while rearing (or just after) |
 //! | Jump | snapped apart and let go within a window |
-//! | Hunker | held together |
+//! | Leg spin | both flicked to one side and let go |
+//! | Hunker, then shock wave | held together, which charges it, then let go |
+//! | Grab | both flicked back and let go (`Moves::flicked`, for `fight` to act on) |
+//! | Throw | both flicked forward and let go, while holding something |
+//!
+//! A *flick* is a snap that is let go within another window. An attack is always one, or a charge
+//! let go: what is held is only ever a way to move, so wanting to go somewhere is never taken for
+//! an attack.
 //!
 //! Turning is not a trick: however fast the sticks go apart it is one smooth curve from the
 //! gentlest turn to the fastest (`turn_for`), eased at `turn_accel`. A snap that span it round was
@@ -64,6 +71,10 @@ pub enum Trick {
     Slam,
     Jump,
     Hunker,
+    Spin,
+    Shock,
+    Grab,
+    Throw,
 }
 
 impl Trick {
@@ -74,7 +85,11 @@ impl Trick {
             Trick::Rear => "REAR UP",
             Trick::Slam => "SLAM",
             Trick::Jump => "JUMP",
-            Trick::Hunker => "HUNKER",
+            Trick::Hunker => "CHARGE",
+            Trick::Spin => "LEG SPIN",
+            Trick::Shock => "SHOCK WAVE",
+            Trick::Grab => "GRAB",
+            Trick::Throw => "THROW",
         }
     }
 }
@@ -100,6 +115,35 @@ impl Edge {
     }
 }
 
+/// A signal's way to a flick: a snap to full that is let go again as quickly.
+#[derive(Clone, Copy, Debug, Default)]
+struct Flick {
+    rested_at: f32,
+    full_at: Option<f32>,
+}
+
+impl Flick {
+    /// Feeds the signal's size now; true the moment a flick of it is let go.
+    fn read(&mut self, value: f32, now: f32, t: &Tuning) -> bool {
+        let m = &t.moves;
+        if value < m.flick {
+            self.rested_at = now;
+            return self.full_at.take().is_some_and(|at| now - at <= m.window);
+        }
+        if value > m.full && self.full_at.is_none() && now - self.rested_at <= m.window {
+            self.full_at = Some(now);
+        }
+        false
+    }
+}
+
+/// A flick of both sticks that is `fight`'s to act on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flicked {
+    Forward,
+    Back,
+}
+
 /// The trick reader (see the module header).
 #[derive(Clone, Debug, Default)]
 pub struct Moves {
@@ -120,6 +164,18 @@ pub struct Moves {
     began: f32,
     /// Whether the last step was hunkering, so a held hunker is named once.
     hunkering: bool,
+    /// Flicks to the left, to the right, forward and back.
+    flicks: [Flick; 4],
+    flicked: Option<Flicked>,
+    /// Which way the leg spin goes round: 1 counter-clockwise, or -1.
+    round: f32,
+    /// A leg spin asked for while another was on: which way, and when.
+    next_spin: Option<(f32, f32)>,
+    /// When the charge began, and the charge that was let go, 0 to 1.
+    charging: Option<f32>,
+    power: f32,
+    /// The charge went off by itself (`go_off`): the sticks must be let go before the next.
+    spent: bool,
     /// When rearing last ended (a slam may follow within a window).
     reared_until: f32,
     /// A pounce asked for and not yet begun, and the way of the one running (world frame).
@@ -143,6 +199,57 @@ impl Moves {
     /// The trick running now.
     pub fn active(&self) -> Option<Trick> {
         self.active.map(|(t, _)| t)
+    }
+
+    /// A flick that was let go on the last step.
+    pub fn flicked(&self) -> Option<Flicked> {
+        self.flicked
+    }
+
+    /// Which way the leg spin goes round: 1 counter-clockwise, or -1.
+    pub fn round(&self) -> f32 {
+        self.round
+    }
+
+    /// How far the shock wave is charged now, 0 to 1, while it is charging.
+    pub fn charge(&self, t: &Tuning) -> Option<f32> {
+        let since = self.charging?;
+        Some(((self.now - since) / t.moves.charge_time).clamp(0.0, 1.0))
+    }
+
+    /// The charge of the shock wave that was let go last, 0 to 1.
+    pub fn power(&self) -> f32 {
+        self.power
+    }
+
+    /// Lets go whatever charge there is, the sticks still held together: true if there was one.
+    pub fn go_off(&mut self, t: &Tuning) -> bool {
+        let Some(power) = self.charge(t) else {
+            return false;
+        };
+        self.power = power;
+        self.charging = None;
+        self.spent = true;
+        self.start(Trick::Shock, t.moves.shock_time);
+        true
+    }
+
+    /// Begins a trick from outside, `length` seconds long.
+    pub fn start(&mut self, trick: Trick, length: f32) {
+        self.active = Some((trick, self.now + length));
+        self.began = self.now;
+    }
+
+    /// Whether another trick may cut in on the one running: a jump or a dash once it has pushed off,
+    /// so moves run into each other.
+    fn free(&self, t: &Tuning) -> bool {
+        match self.active {
+            None | Some((Trick::Grab | Trick::Throw | Trick::Shock, _)) => true,
+            Some((Trick::Jump | Trick::Dash | Trick::Slide, _)) => {
+                self.now - self.began > t.moves.jump_push
+            }
+            _ => false,
+        }
     }
 
     /// The command for this step and the trick that started on it, if any. `speed` is the
@@ -212,13 +319,53 @@ impl Moves {
                 self.reared_until = now;
             }
         }
-        // Held together: it hunkers for as long as they are held, and is named once.
-        let hunker = spread < -m.full
-            && (self.active.is_none() || matches!(self.active, Some((Trick::Hunker, _))));
+        // Flicked and let go: a leg spin to that side, or something for `fight`.
+        let (l, r) = (s.left, s.right);
+        let asked = [
+            (-l.x).min(-r.x),
+            l.x.min(r.x),
+            l.y.min(r.y),
+            (-l.y).min(-r.y),
+        ];
+        let mut let_go = [false; 4];
+        for (k, value) in asked.into_iter().enumerate() {
+            let_go[k] = self.flicks[k].read(value, now, t);
+        }
+        self.flicked = match let_go {
+            [_, _, true, _] => Some(Flicked::Forward),
+            [_, _, _, true] => Some(Flicked::Back),
+            _ => None,
+        };
+        if let_go[0] || let_go[1] {
+            self.next_spin = Some((if let_go[0] { 1.0 } else { -1.0 }, now));
+        }
+        if let Some((round, asked_at)) = self.next_spin {
+            if now - asked_at > m.window {
+                self.next_spin = None;
+            } else if self.free(t) {
+                self.next_spin = None;
+                self.round = round;
+                begin(self, Trick::Spin, m.spin_time);
+            }
+        }
+
+        // Held together: it hunkers and charges for as long as they are held, and is named once.
+        let together = spread < -m.full;
+        self.spent &= together;
+        let hunker = together
+            && !self.spent
+            && (self.free(t) || matches!(self.active, Some((Trick::Hunker, _))));
         if hunker && self.hunkering {
             self.active = Some((Trick::Hunker, now + dt));
         } else if hunker {
             begin(self, Trick::Hunker, dt);
+            self.charging = Some(now);
+        } else if let Some(power) = self.charge(t) {
+            self.charging = None;
+            if power * m.charge_time >= m.charge_least {
+                self.power = power;
+                begin(self, Trick::Shock, m.shock_time);
+            }
         }
         self.hunkering = hunker;
 
@@ -384,6 +531,28 @@ impl Moves {
                     c.strength = m.boost;
                     c.velocity *= 0.4;
                 }
+                Trick::Spin => {
+                    // A hop, then all legs off the ground and the front two held out long.
+                    // `fight` turns it.
+                    c.strength = m.boost;
+                    if now - self.began <= m.spin_push {
+                        c.leap = Some(m.spin_hop);
+                    } else if now - self.began <= m.spin_legs {
+                        c.tuck = m.spin_tuck;
+                        c.arms = Some(Arms::Swing);
+                    }
+                }
+                Trick::Shock => {
+                    c.strength = m.boost;
+                    if now - self.began <= m.spin_push {
+                        c.leap = Some(m.shock_hop);
+                    }
+                }
+                Trick::Throw => {
+                    c.strength = m.boost;
+                    c.tilt = -0.15;
+                }
+                Trick::Grab => c.velocity *= 0.5,
             }
         }
     }

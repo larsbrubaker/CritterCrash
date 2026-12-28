@@ -103,13 +103,13 @@ fn lesson(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     }
     let (flick, hold) = ("flick to pounce", "hold still to wind up, let go to slam");
     let lines = match s.steering {
-        Steering::Sticks => [
+        Steering::Sticks => vec![
             "both thumbs up to walk, one up to turn",
-            "both up twice to dash",
-            "pull apart and let go to jump and stomp",
+            "flick both to attack",
+            "squeeze together to charge",
         ],
-        Steering::Thumb => ["drag anywhere to walk", flick, hold],
-        Steering::Tilt => ["tilt to walk", flick, hold],
+        Steering::Thumb => vec!["drag anywhere to walk", flick, hold],
+        Steering::Tilt => vec!["tilt to walk", flick, hold],
     };
     // Held sideways there is room for one line, under the count and clear of the sticks. A trick's
     // name takes that place while it shows.
@@ -338,8 +338,8 @@ fn result(ctx: &mut dyn DrawCtx, s: &LabState, round: &Round, w: f64, h: f64) {
     };
     banner(ctx, &best, cx, y + ph - 116.0, 16.0, GOLD);
     let numbers = format!(
-        "brought down {}   bolts {}   longest chain {}",
-        s.lab.run.downed, s.lab.run.bolts, round.longest
+        "brought down {}   combos {}   longest chain {}",
+        s.lab.run.downed, s.lab.combos_won, round.longest
     );
     banner(ctx, &numbers, cx, y + ph - 140.0, 14.0, CYAN);
     if let Some(next) = t.medals.get(round.medal(t)) {
@@ -394,7 +394,7 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
         // In a narrow window the keys take two lines, clear of the clock in the middle.
         let keys = [
             "W S / I K: left and right legs",
-            "arrows: both   space: apart   R: again   C: yard or course   M: sound",
+            "arrows: both   space: jump   Q E: leg spin   F: shock wave   down, up: grab, throw   R: again   C: place   M: sound",
         ];
         if w < 900.0 {
             text(ctx, keys[0], pad, h - pad - 58.0, 12.0, INK);
@@ -419,8 +419,10 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     }
 
     // The trick as it starts, and a notice under it.
+    let won = lab.combo().filter(|c| c.1 < 1.4);
     if let Some((trick, ago)) = lab.last_trick() {
-        if ago < 0.9 {
+        // A combo's name takes its place, until the next move.
+        if ago < 0.9 && won.is_none_or(|c| ago < c.1) {
             let size = 52.0 * (1.0 + 0.3 * (1.0 - (ago / 0.12).min(1.0) as f64));
             // One hand's moves go by the names it was taught.
             let name = match trick {
@@ -432,6 +434,17 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
             let chain = round.map_or(0.0, |r| if r.chain > 1 { 30.0 } else { 0.0 });
             let y = (h * 0.72).min(h - pad - 118.0 - chain);
             fitted(ctx, &format!("{name}!"), w, y, size, CORAL);
+        }
+    }
+    if let Some((name, ago)) = won {
+        if lab.last_trick().is_none_or(|t| t.1 >= ago) {
+            let size = 40.0 * (1.0 + 0.5 * (1.0 - (ago / 0.15).min(1.0) as f64));
+            fitted(ctx, &format!("{name}!"), w, h * 0.55, size, GOLD);
+        }
+    }
+    if touch && !s.one_hand() && round.is_none_or(|r| !r.over()) {
+        if let Some(hint) = lab.hint() {
+            fitted(ctx, hint, w, pad + 52.0, 18.0, GOLD);
         }
     }
     if let Some((notice, ago)) = lab.notice() {

@@ -113,6 +113,32 @@ export const VOICES = {
   },
   dash: { apart: 0.2, buzz: 12, play: (l) => hiss('bandpass', 400, 2400, 0.35, 0.5 * l) },
   jump: { apart: 0.2, buzz: 12, play: (l) => tone(160, 420, 0.18, 0.35 * l, 'triangle') },
+  spin: {
+    apart: 0.2, buzz: 25, play: (l) => {
+      hiss('bandpass', 500, 2600, 0.28, 0.7 * l);
+      hiss('bandpass', 2600, 500, 0.3, 0.6 * l, 0.26);
+    },
+  },
+  charge: { apart: 0.1, buzz: 15, play: (l) => tone(180 + 260 * l, 240 + 420 * l, 0.22, 0.35, 'triangle') },
+  shock: {
+    apart: 0.1, buzz: 110, play: (l) => {
+      tone(420, 30, 0.7, 1.1 * l);
+      tone(900, 120, 0.25, 0.4 * l, 'triangle');
+      hiss('lowpass', 3000, 90, 0.7, 0.9 * l);
+    },
+  },
+  grab: {
+    apart: 0.1, buzz: 20, play: (l) => {
+      tone(260, 520, 0.08, 0.5 * l, 'square');
+      tone(120, 70, 0.12, 0.7 * l);
+    },
+  },
+  throw: { apart: 0.1, buzz: 30, play: (l) => hiss('bandpass', 2200, 350, 0.32, 0.9 * l) },
+  combo: {
+    apart: 0.2, buzz: 60, play: (l) => {
+      [784, 988, 1319].forEach((f, k) => tone(f, f, 0.28, 0.4 * l, 'triangle', k * 0.07));
+    },
+  },
   tick: { apart: 0.2, buzz: 0, play: (l) => tone(880, 880, 0.08, 0.3 * l, 'square') },
   end: {
     apart: 1, buzz: 200, play: (l) => {

@@ -15,6 +15,9 @@
 //! | Up / Down | both sticks up / down |
 //! | Left / Right | turn: one stick up, the other down |
 //! | Space | both sticks apart (tap: jump, hold: rear up) |
+//! | Q / E | both sticks left / right (tap: leg spin) |
+//! | F | both sticks together (hold, let go: shock wave) |
+//! | Up / Down tapped | throw / grab |
 //! | R | start again |
 //! | C | the yard, or the course |
 //! | M | sound off or on |
@@ -294,6 +297,19 @@ impl LabState {
                     ' ' => {
                         s.left.x -= 1.0;
                         s.right.x += 1.0;
+                    }
+                    // Both to one side (a tap is the leg spin), and together (the shock wave).
+                    'q' => {
+                        s.left.x -= 1.0;
+                        s.right.x -= 1.0;
+                    }
+                    'e' => {
+                        s.left.x += 1.0;
+                        s.right.x += 1.0;
+                    }
+                    'f' => {
+                        s.left.x += 1.0;
+                        s.right.x -= 1.0;
                     }
                     _ => {}
                 },

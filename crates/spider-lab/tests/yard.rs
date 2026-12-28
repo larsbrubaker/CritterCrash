@@ -50,7 +50,7 @@ impl Empty {
             (self.now, STEP),
             self.room.floor,
             strikers,
-            None,
+            &[],
             nobody,
         )
     }
