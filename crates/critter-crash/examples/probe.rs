@@ -16,8 +16,8 @@ fn scene(name: &str, assist: f32, seconds: f32, sticks: impl Fn(f32) -> Sticks) 
         Err(_) => Tuning::embedded(),
     };
     let mut lab = Lab::bare(tuning);
-    lab.controller.assist = assist;
-    let start = lab.rig.hull_pose(&lab.world);
+    lab.me.controller.assist = assist;
+    let start = lab.me.rig.hull_pose(&lab.world);
     let f0 = start.turn * Vec3::X;
     let yaw0 = f0.y.atan2(f0.x);
     let (mut lowest, mut highest, mut worst_tilt, mut feet_sum) =
@@ -31,20 +31,20 @@ fn scene(name: &str, assist: f32, seconds: f32, sticks: impl Fn(f32) -> Sticks) 
         if k >= steps / 2 {
             late_speed += lab.forward_speed() / (steps - steps / 2) as f32;
         }
-        let p = lab.rig.hull_pose(&lab.world);
+        let p = lab.me.rig.hull_pose(&lab.world);
         let up = p.turn * Vec3::Z;
         let tilt = up.z.clamp(-1.0, 1.0).acos().to_degrees();
-        let height = p.at.z - lab.controller.ground();
+        let height = p.at.z - lab.me.controller.ground();
         lowest = lowest.min(height);
         highest = highest.max(height);
         worst_tilt = worst_tilt.max(tilt);
-        feet_sum += lab.controller.feet_down().iter().filter(|d| **d).count();
+        feet_sum += lab.me.controller.feet_down().iter().filter(|d| **d).count();
         let f = p.turn * Vec3::X;
         let yaw = f.y.atan2(f.x);
         turned += critter_crash::ik::wrap(yaw - last_yaw);
         last_yaw = yaw;
     }
-    let end = lab.rig.hull_pose(&lab.world);
+    let end = lab.me.rig.hull_pose(&lab.world);
     let moved = end.at - start.at;
     println!(
         "{name:<22} assist {assist:.1}: height {lowest:.2}..{highest:.2}  tilt≤{worst_tilt:5.1}°  moved ({:6.2},{:6.2})  turned {:7.1}°  feet {:.1}  speed {:.2} (second half {late_speed:.2})",

@@ -77,7 +77,7 @@ fn it_goes_as_fast_whichever_way_the_sticks_point() {
             left: stick,
             right: stick,
         };
-        let at = |lab: &Lab| lab.rig.hull_pose(&lab.world).at.truncate();
+        let at = |lab: &Lab| lab.me.rig.hull_pose(&lab.world).at.truncate();
         for _ in 0..(2.0 / STEP) as usize {
             lab.step(sticks);
         }

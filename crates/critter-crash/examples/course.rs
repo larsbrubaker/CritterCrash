@@ -34,7 +34,7 @@ fn main() {
     let (mut mark, mut mark_x, mut ram_from) = (0.0f32, 0.0f32, f32::NEG_INFINITY);
     for k in 0..(seconds / STEP) as usize {
         let t = k as f32 * STEP;
-        let p = lab.rig.hull_pose(&lab.world);
+        let p = lab.me.rig.hull_pose(&lab.world);
         let f = p.turn * Vec3::X;
         let yaw = f.y.atan2(f.x);
         let steer = (0.25 * p.at.y + 1.2 * yaw).clamp(-0.5, 0.5);
@@ -72,7 +72,7 @@ fn main() {
         }
         if one_hand {
             if jump_until == t + 0.1 || ram_from == t {
-                lab.moves.pounce(Vec2::Y);
+                lab.me.moves.pounce(Vec2::Y);
             }
             lab.step(Hand {
                 toward: Vec2::new((0.3 * p.at.y).clamp(-0.6, 0.6), push).clamp_length_max(1.0),

@@ -46,7 +46,7 @@ fn rest(lab: &mut Lab, seconds: f32) {
 /// In the yard, walked up to the crates ahead.
 fn by_the_crates() -> Lab {
     let mut lab = Lab::at(Tuning::embedded(), Place::Yard);
-    while lab.rig.hull_pose(&lab.world).at.x < 4.4 {
+    while lab.me.rig.hull_pose(&lab.world).at.x < 4.4 {
         lab.step(both(0.0, 0.8));
     }
     rest(&mut lab, 0.4);
@@ -70,13 +70,13 @@ fn a_leg_spin_goes_once_round_and_ends_as_it_began() {
             lab.step(Sticks::default());
             turned += wrap(lab.heading() - last);
             last = lab.heading();
-            highest = highest.max(lab.rig.hull_pose(&lab.world).at.z);
+            highest = highest.max(lab.me.rig.hull_pose(&lab.world).at.z);
         }
         assert!(highest < 1.45, "it hops and does not bounce: {highest}");
         let whole = way * std::f32::consts::TAU;
         assert!((turned - whole).abs() < 0.25, "it turned {turned}");
         assert!(wrap(last - from).abs() < 0.15, "it ends {last} from {from}");
-        let up = lab.rig.hull_pose(&lab.world).turn * Vec3::Z;
+        let up = lab.me.rig.hull_pose(&lab.world).turn * Vec3::Z;
         assert!(up.z > 0.97, "it ends upright: {up}");
     }
 }
@@ -109,7 +109,7 @@ fn a_longer_charge_reaches_further() {
         hold(&mut lab, TOGETHER, seconds);
         lab.step(Sticks::default());
         assert_eq!(trick(&lab), Some(Trick::Shock));
-        let power = lab.moves.power();
+        let power = lab.me.moves.power();
         rest(&mut lab, 1.0);
         (power, lab.shock_reach(power), lab.run.smashed)
     };
@@ -127,13 +127,13 @@ fn a_crate_is_picked_up_and_thrown() {
     flick(&mut lab, BACK);
     assert_eq!(trick(&lab), Some(Trick::Grab));
     rest(&mut lab, 0.6);
-    let (size, _) = lab.room.things.in_hand(&lab.world).expect("a crate");
+    let (size, _) = lab.room.things.in_hand(&lab.world, 0).expect("a crate");
     assert!(size.max_element() < 1.0);
     // It turns to the tower with it, the crate still on its back.
     let tower = lab.room.things.all.iter().position(|t| t.name == "TOWER");
     let tower = tower.expect("the yard has a tower");
     for _ in 0..(3.0 / STEP) as usize {
-        let to = lab.room.things.all[tower].middle - lab.rig.hull_pose(&lab.world).at;
+        let to = lab.room.things.all[tower].middle - lab.me.rig.hull_pose(&lab.world).at;
         let off = wrap(to.y.atan2(to.x) - lab.heading());
         let turn = (-1.6 * off).clamp(-0.8, 0.8);
         lab.step(Sticks {
@@ -141,12 +141,12 @@ fn a_crate_is_picked_up_and_thrown() {
             right: Vec2::Y * -turn,
         });
     }
-    assert!(lab.room.things.in_hand(&lab.world).is_some());
+    assert!(lab.room.things.in_hand(&lab.world, 0).is_some());
     rest(&mut lab, 0.3);
     let bolts = lab.run.bolts;
     flick(&mut lab, UP);
     assert_eq!(trick(&lab), Some(Trick::Throw));
-    assert!(lab.room.things.in_hand(&lab.world).is_none());
+    assert!(lab.room.things.in_hand(&lab.world, 0).is_none());
     rest(&mut lab, 1.5);
     assert!(lab.run.bolts > bolts, "it knocks a bolt of the tower out");
 }
@@ -183,9 +183,9 @@ fn moves_in_a_row_are_combos() {
 fn a_fall_drops_what_it_holds() {
     let mut lab = by_the_crates();
     flick(&mut lab, BACK);
-    assert!(lab.room.things.in_hand(&lab.world).is_some());
+    assert!(lab.room.things.in_hand(&lab.world, 0).is_some());
     lab.start_at(0);
-    assert!(lab.room.things.in_hand(&lab.world).is_none());
+    assert!(lab.room.things.in_hand(&lab.world, 0).is_none());
     rest(&mut lab, 1.0);
 }
 

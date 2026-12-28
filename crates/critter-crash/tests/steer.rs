@@ -96,7 +96,7 @@ fn it_goes_and_faces_where_the_hand_points() {
         let mut lab = Lab::bare(Tuning::embedded());
         run(&mut lab, hand(x, y), 3.0);
         let way = Vec2::new(y, -x).normalize();
-        let gone = lab.rig.hull_pose(&lab.world).at.truncate();
+        let gone = lab.me.rig.hull_pose(&lab.world).at.truncate();
         assert!(gone.dot(way) > 2.5, "({x},{y}) went {gone}");
         let off = gone.normalize().dot(way);
         assert!(off > 0.95, "({x},{y}) went straight there: {gone}");
@@ -109,10 +109,10 @@ fn it_goes_and_faces_where_the_hand_points() {
 fn a_flick_pounces_and_a_hold_let_go_slams() {
     let mut lab = Lab::bare(Tuning::embedded());
     run(&mut lab, hand(0.0, 0.0), 0.5);
-    lab.moves.pounce(Vec2::Y);
+    lab.me.moves.pounce(Vec2::Y);
     run(&mut lab, hand(0.0, 0.0), 0.7);
     assert_eq!(lab.last_trick().map(|t| t.0), Some(Trick::Dash));
-    let gone = lab.rig.hull_pose(&lab.world).at;
+    let gone = lab.me.rig.hull_pose(&lab.world).at;
     assert!(gone.x > 1.5 && gone.y.abs() < 0.5, "it pounced: {gone}");
 
     run(&mut lab, hand(0.0, 0.0), 1.0);
@@ -121,7 +121,7 @@ fn a_flick_pounces_and_a_hold_let_go_slams() {
         ..Hand::default()
     };
     run(&mut lab, wind, 0.8);
-    assert_eq!(lab.moves.active(), Some(Trick::Rear));
+    assert_eq!(lab.me.moves.active(), Some(Trick::Rear));
     run(&mut lab, hand(0.0, 0.0), 0.1);
     assert_eq!(lab.last_trick().map(|t| t.0), Some(Trick::Slam));
 }

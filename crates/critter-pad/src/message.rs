@@ -9,7 +9,8 @@
 //! **Game to page**, one short text message per event, for the phone to buzz and show:
 //! `trick:NAME` as a trick starts (`trick:SLAM`, `trick:SLIDE STOP`...), `hit:S` for a blow of
 //! strength S (0 to 1, two decimals), `smash` when something breaks, `goal` at the end of the
-//! course. An event longer than [`MAX_EVENT_LEN`] bytes is not sent.
+//! course; in a brawl `you:NAME:#rrggbb` says whose critter it steers and its colour (`you::` for
+//! none), `out` that it was knocked out and `win` that it won. An event longer than [`MAX_EVENT_LEN`] bytes is not sent.
 
 /// The longest event the game may send the page, in bytes. The web relay refuses longer ones too.
 pub const MAX_EVENT_LEN: usize = 64;

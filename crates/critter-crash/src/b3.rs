@@ -2,8 +2,8 @@
 //! Box3D's and back, and small builders for the bodies the rig and the room are made of. The
 //! world is z up (gravity along -z), the same axes the game draws in, so nothing is swapped.
 //!
-//! Collision categories: the spider's own shapes are `SPIDER` and never touch each other (one
-//! negative group); what can be stood on is `WORLD`; small loose things are `DEBRIS`. A ground
+//! Collision categories: every critter's shapes are `SPIDER`. Legs touch no critter, their own or
+//! another, or two of them would tie themselves in a knot; hulls (`HULL` too) touch each other. What can be stood on is `WORLD`; small loose things are `DEBRIS`. A ground
 //! probe (`down`) sees only `WORLD`, so it finds what the spider stands on, never the spider
 //! or a crate in its way.
 
@@ -20,14 +20,14 @@ use glam::{Quat, Vec3};
 
 /// The spider's shapes.
 pub const SPIDER: u64 = 0x2;
+/// A critter's hull, on top of `SPIDER`: hulls bump into one another.
+pub const HULL: u64 = 0x8;
 /// What can be stood on: the ground, and the big loose pieces (planks, boards, blocks).
 pub const WORLD: u64 = 0x1;
 /// Small loose things: crates, bricks, rollers. They are hit and shoved like anything else, but
 /// the ground probe does not see them, so the spider wades through them and does not climb
 /// them.
 pub const DEBRIS: u64 = 0x4;
-/// The group every spider shape is in: negative, so they never collide with each other.
-pub const SPIDER_GROUP: i32 = -7;
 
 pub fn v(p: Vec3) -> BVec3 {
     BVec3 {
@@ -72,7 +72,9 @@ fn shape_def(stuff: Stuff, category: u64) -> ShapeDef {
     d.base_material.restitution = stuff.restitution;
     d.filter.category_bits = category;
     if category == SPIDER {
-        d.filter.group_index = SPIDER_GROUP;
+        d.filter.mask_bits &= !(SPIDER | HULL);
+    } else if category & HULL != 0 {
+        d.filter.mask_bits &= !SPIDER;
     }
     d
 }

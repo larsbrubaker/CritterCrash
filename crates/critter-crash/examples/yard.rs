@@ -21,7 +21,7 @@ fn main() {
     let steps = (seconds / STEP) as usize;
     for k in 0..steps {
         let t = k as f32 * STEP;
-        let hull = lab.rig.hull_pose(&lab.world);
+        let hull = lab.me.rig.hull_pose(&lab.world);
         // The nearest bolt still in, else the nearest part still standing about.
         let thing = &lab.room.things.all[target];
         let near = |a: &Vec3, b: &Vec3| a.distance(hull.at).total_cmp(&b.distance(hull.at));

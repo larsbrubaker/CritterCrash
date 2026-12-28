@@ -3,8 +3,8 @@
 //! **Over the home network (desktop).** [`PadServer::start`] serves the controller page over
 //! plain HTTP on every interface; the player opens [`PadServer::url`] on a phone on the same
 //! network (or scans [`PadServer::qr`]), and the page streams both sticks back over a WebSocket
-//! at `/ws`. [`PadServer::state`] reads the latest, and [`PadServer::send`] tells every open
-//! page that something happened in the game, for it to buzz and show. Dropping the server stops
+//! at `/ws`. [`PadServer::pads`] reads them, and [`PadServer::send_to`] tells one page
+//! or all that something happened in the game, for it to buzz and show. Dropping the server stops
 //! it and all its threads. No async runtime: `std::net` plus synchronous `tungstenite` on
 //! background threads.
 //!
@@ -14,7 +14,7 @@
 //!
 //! - `message`: the stick message the page sends and the events the game sends back.
 //! - `qr`: a QR code as modules, for the game to draw.
-//! - `relay`: which phone in a room drives, and what its sticks are.
+//! - `relay`: which phones are in a room, and what their sticks are.
 //! - `lan`, `server`: the desktop server. They need sockets and threads, so they are left out
 //!   of a wasm build; everything above builds for both.
 

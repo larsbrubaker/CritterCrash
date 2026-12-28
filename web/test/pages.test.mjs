@@ -49,3 +49,12 @@ test("every sound the game makes has a voice", async () => {
   assert.ok(names.length > 5, "the game's sounds");
   assert.deepEqual(Object.keys(VOICES).sort(), names.sort());
 });
+
+test("the controller page hears everything a brawl tells a phone", () => {
+  const view = read("../../crates/critter-crash/src/view.rs");
+  const brawl = read("../../crates/critter-crash/src/brawl.rs");
+  assert.ok(view.includes('"you:PLAYER {}:#{:06x}"') && pad.includes('kind === "you"'));
+  for (const word of ["out", "win"]) {
+    assert.ok(brawl.includes(`"${word}".into()`) && pad.includes(`kind === "${word}"`), word);
+  }
+});

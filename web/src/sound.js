@@ -134,6 +134,13 @@ export const VOICES = {
       hiss('lowpass', 3000, 90, 0.7, 0.9 * l);
     },
   },
+  out: {
+    apart: 0.2, buzz: 160, play: (l) => {
+      tone(900, 90, 0.9, 0.5 * l, 'triangle');
+      tone(120, 26, 0.9, 1.1 * l, 'sine', 0.1);
+      hiss('lowpass', 2200, 80, 0.8, 0.8 * l, 0.1);
+    },
+  },
   grab: {
     apart: 0.1, buzz: 20, play: (l) => {
       tone(260, 520, 0.08, 0.5 * l, 'square');

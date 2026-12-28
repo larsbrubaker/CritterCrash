@@ -23,15 +23,15 @@ fn tuning() -> Tuning {
 }
 
 fn tilt(lab: &Lab) -> f32 {
-    let up = lab.rig.hull_pose(&lab.world).turn * Vec3::Z;
+    let up = lab.me.rig.hull_pose(&lab.world).turn * Vec3::Z;
     up.z.clamp(-1.0, 1.0).acos().to_degrees()
 }
 
 /// The widest gap between the two ends of any leg joint, millimetres.
 fn gap(lab: &Lab) -> f32 {
-    let hull = lab.rig.hull_pose(&lab.world);
+    let hull = lab.me.rig.hull_pose(&lab.world);
     let mut worst = 0.0f32;
-    for leg in &lab.rig.legs {
+    for leg in &lab.me.rig.legs {
         let links = leg.links.map(|b| Pose::of(&lab.world, b));
         let ends = [
             hull.apply(leg.shape.mount),
@@ -55,23 +55,23 @@ fn scene(name: &str, seconds: f32, sticks: Sticks) {
     let mut last_tilt = tilt(&lab);
     for k in 0..(seconds / STEP) as usize {
         lab.step(sticks);
-        let boots: [Vec3; 6] = std::array::from_fn(|i| lab.rig.boot(&lab.world, &lab.tuning, i));
+        let boots: [Vec3; 6] = std::array::from_fn(|i| lab.me.rig.boot(&lab.world, &lab.tuning, i));
         let now_tilt = tilt(&lab);
         if k as f32 * STEP > WARM_UP {
             for (i, boot) in boots.iter().enumerate() {
-                if lab.controller.standing()[i] {
+                if lab.me.controller.standing()[i] {
                     if let Some(was) = before {
                         slip += (*boot - was[i]).truncate().length() / STEP;
                         slip_n += 1;
                     }
                 } else {
-                    let off = (*boot - lab.controller.targets()[i]).length();
+                    let off = (*boot - lab.me.controller.targets()[i]).length();
                     air += off;
                     air_worst = air_worst.max(off);
                     air_n += 1;
                 }
             }
-            let height = lab.rig.hull_pose(&lab.world).at.z - lab.controller.ground();
+            let height = lab.me.rig.hull_pose(&lab.world).at.z - lab.me.controller.ground();
             z += height;
             zz += height * height;
             tilts = tilts.max(now_tilt);
@@ -101,13 +101,13 @@ fn shove(name: &str, by: Vec3) {
     for _ in 0..(1.0 / STEP) as usize {
         lab.step(Sticks::default());
     }
-    let home = lab.rig.hull_pose(&lab.world).at;
-    let push = by * lab.rig.mass;
-    body_apply_linear_impulse_to_center(&mut lab.world, lab.rig.hull, b3::v(push), true);
+    let home = lab.me.rig.hull_pose(&lab.world).at;
+    let push = by * lab.me.rig.mass;
+    body_apply_linear_impulse_to_center(&mut lab.world, lab.me.rig.hull, b3::v(push), true);
     let (mut far, mut lean, mut settled) = (0.0f32, 0.0f32, 0.0f32);
     for k in 0..(3.0 / STEP) as usize {
         lab.step(Sticks::default());
-        let off = (lab.rig.hull_pose(&lab.world).at - home).length();
+        let off = (lab.me.rig.hull_pose(&lab.world).at - home).length();
         far = far.max(off);
         lean = lean.max(tilt(&lab));
         if off > 0.03 {

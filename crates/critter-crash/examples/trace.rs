@@ -39,22 +39,22 @@ fn main() {
         if k % 6 != 0 {
             continue;
         }
-        let p = lab.rig.hull_pose(&lab.world);
+        let p = lab.me.rig.hull_pose(&lab.world);
         let up = p.turn * Vec3::Z;
         let fwd = p.turn * Vec3::X;
         let left = p.turn * Vec3::Y;
         let legs: String = (0..6)
             .map(|i| {
-                if lab.controller.standing()[i] {
+                if lab.me.controller.standing()[i] {
                     'S'
-                } else if lab.controller.feet_down()[i] {
+                } else if lab.me.controller.feet_down()[i] {
                     'd'
                 } else {
                     '^'
                 }
             })
             .collect();
-        let (asked, given) = lab.controller.forces();
+        let (asked, given) = lab.me.controller.forces();
         let fwd_force = format!(
             "ask {:5.0}/{:4.0} got {:5.0}/{:4.0}",
             asked.dot(fwd),
@@ -63,6 +63,7 @@ fn main() {
             given.z
         );
         let loads: Vec<String> = lab
+            .me
             .controller
             .loads()
             .iter()
@@ -72,7 +73,7 @@ fn main() {
             "{:5.2}s  v {:5.2}  h {:4.2}  pitch {:5.1}  roll {:5.1}  {legs}  {fwd_force}  {}",
             k as f32 * STEP,
             lab.forward_speed(),
-            p.at.z - lab.controller.ground(),
+            p.at.z - lab.me.controller.ground(),
             fwd.z.asin().to_degrees(),
             left.z.asin().to_degrees(),
             loads.join(" "),

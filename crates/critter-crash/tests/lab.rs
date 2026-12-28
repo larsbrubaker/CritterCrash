@@ -22,7 +22,7 @@ fn run(lab: &mut Lab, sticks: Sticks, seconds: f32) {
 }
 
 fn tilt_degrees(lab: &Lab) -> f32 {
-    let up = lab.rig.hull_pose(&lab.world).turn * Vec3::Z;
+    let up = lab.me.rig.hull_pose(&lab.world).turn * Vec3::Z;
     up.z.clamp(-1.0, 1.0).acos().to_degrees()
 }
 
@@ -30,11 +30,11 @@ fn tilt_degrees(lab: &Lab) -> f32 {
 fn it_stands_still_on_six_feet() {
     let mut lab = Lab::bare(Tuning::embedded());
     run(&mut lab, Sticks::default(), 2.0);
-    let hull = lab.rig.hull_pose(&lab.world).at;
+    let hull = lab.me.rig.hull_pose(&lab.world).at;
     assert!((0.7..0.9).contains(&hull.z), "at its height: {}", hull.z);
     assert!(hull.truncate().length() < 0.1, "where it started: {hull}");
     assert!(tilt_degrees(&lab) < 1.0, "level");
-    assert_eq!(lab.controller.feet_down(), [true; 6]);
+    assert_eq!(lab.me.controller.feet_down(), [true; 6]);
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn it_walks_forward_upright() {
         lab.step(both(0.8));
         worst = worst.max(tilt_degrees(&lab));
     }
-    let hull = lab.rig.hull_pose(&lab.world).at;
+    let hull = lab.me.rig.hull_pose(&lab.world).at;
     assert!(hull.x > 4.0, "it covers ground: {}", hull.x);
     assert!(hull.y.abs() < 0.5, "in a straight line: {}", hull.y);
     assert!(worst < 10.0, "without tipping: {worst}");
@@ -63,7 +63,7 @@ fn the_same_sticks_give_the_same_run() {
             },
             1.0,
         );
-        lab.rig.hull_pose(&lab.world)
+        lab.me.rig.hull_pose(&lab.world)
     };
     let (mut a, mut b) = (Lab::new(Tuning::embedded()), Lab::new(Tuning::embedded()));
     let (pa, pb) = (drive(&mut a), drive(&mut b));
@@ -105,7 +105,7 @@ fn starting_at_a_checkpoint_puts_the_spider_there() {
     let mut lab = Lab::new(Tuning::embedded());
     lab.start_at(2);
     let at = lab.room.checkpoints[2];
-    let hull = lab.rig.hull_pose(&lab.world).at;
+    let hull = lab.me.rig.hull_pose(&lab.world).at;
     assert!((hull - at).truncate().length() < 0.01);
     assert_eq!(lab.run.checkpoint, 2);
     // Past the last one is the last one.
@@ -146,8 +146,8 @@ fn its_legs_are_rigid_as_it_walks() {
     run(&mut lab, both(0.8), 1.0);
     for _ in 0..(3.0 / STEP) as usize {
         lab.step(both(0.8));
-        let hull = lab.rig.hull_pose(&lab.world);
-        for (i, leg) in lab.rig.legs.iter().enumerate() {
+        let hull = lab.me.rig.hull_pose(&lab.world);
+        for (i, leg) in lab.me.rig.legs.iter().enumerate() {
             let links = leg.links.map(|b| Pose::of(&lab.world, b));
             let ends = [
                 hull.apply(leg.shape.mount),
@@ -158,9 +158,9 @@ fn its_legs_are_rigid_as_it_walks() {
                 let gap = (*end - link.at).length();
                 assert!(gap < 0.015, "leg {i}'s joints hold together: {gap}");
             }
-            if !lab.controller.standing()[i] {
-                let boot = lab.rig.boot(&lab.world, &lab.tuning, i);
-                let off = (boot - lab.controller.targets()[i]).length();
+            if !lab.me.controller.standing()[i] {
+                let boot = lab.me.rig.boot(&lab.world, &lab.tuning, i);
+                let off = (boot - lab.me.controller.targets()[i]).length();
                 assert!(off < 0.2, "leg {i}'s boot is where it is sent: {off}");
             }
         }
@@ -176,7 +176,7 @@ fn a_dash_is_a_pounce_and_not_a_leap() {
     let mut highest = 0.0f32;
     for _ in 0..(1.3 / STEP) as usize {
         lab.step(both(1.0));
-        highest = highest.max(lab.rig.hull_pose(&lab.world).at.z);
+        highest = highest.max(lab.me.rig.hull_pose(&lab.world).at.z);
     }
     assert!(highest < 1.4, "it stays low: {highest}");
 }

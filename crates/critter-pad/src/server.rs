@@ -3,9 +3,8 @@
 //! whether it reached the desktop at all.
 //!
 //! `GET /` answers with the controller page; `GET /ws` upgrades to a WebSocket the page streams
-//! stick messages over (see `message`). The newest WebSocket connection drives: messages from an
-//! older one are read and dropped. Events from the game go the other way, to every open page:
-//! each connection has a short queue that its own thread empties between reads. Every thread
+//! stick messages over (see `message`), each page its own. Events from the game go the other way,
+//! to one page or to all: each connection has a short queue that its own thread empties between reads. Every thread
 //! polls a shared stop flag, so dropping the `PadServer` ends them all.
 
 use std::io::{ErrorKind, Read, Write};
@@ -38,30 +37,27 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
 /// The largest request head we read.
 const MAX_HEAD: usize = 8 * 1024;
 
-/// What the threads share: the latest sticks and who sent them.
+/// What the threads share: every open WebSocket connection, in the order they came.
 #[derive(Default)]
 pub(crate) struct Shared {
-    pub(crate) left: [f32; 2],
-    pub(crate) right: [f32; 2],
-    /// When the driving connection last sent a valid message; `None` once it has gone.
-    pub(crate) last_message: Option<Instant>,
-    /// The id of the newest WebSocket connection, the one that drives.
-    driver: u64,
     next_id: u64,
-    /// Every open WebSocket connection's id and the way into its event queue.
-    pages: Vec<(u64, SyncSender<String>)>,
+    pub(crate) pages: Vec<Page>,
+}
+
+/// One open page: its latest sticks and the way into its event queue.
+pub(crate) struct Page {
+    pub(crate) id: u64,
+    pub(crate) sticks: message::Sticks,
+    /// When it last sent a valid message.
+    pub(crate) heard: Option<Instant>,
+    queue: SyncSender<String>,
 }
 
 impl Shared {
-    /// How many pages have a WebSocket open.
-    pub(crate) fn pages(&self) -> usize {
-        self.pages.len()
-    }
-
-    /// Queues `event` for every open page; a page whose queue is full misses it.
-    pub(crate) fn queue_event(&self, event: &str) {
-        for (_, queue) in &self.pages {
-            let _ = queue.try_send(event.to_string());
+    /// Queues `event` for page `to`, or for every open page; one whose queue is full misses it.
+    pub(crate) fn queue_event(&self, to: Option<u64>, event: &str) {
+        for page in self.pages.iter().filter(|p| to.is_none_or(|id| p.id == id)) {
+            let _ = page.queue.try_send(event.to_string());
         }
     }
 }
@@ -203,7 +199,7 @@ fn read_head(stream: &mut TcpStream, buffer: &mut [u8]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Runs one WebSocket: takes the drive, applies its messages while it is the driver.
+/// Runs one WebSocket, as the newest page, until either end stops.
 fn serve_socket(stream: TcpStream, shared: &Mutex<Shared>, stop: &AtomicBool) {
     let Ok(mut socket) = tungstenite::accept(stream) else {
         eprintln!("pad: the WebSocket handshake failed");
@@ -220,22 +216,20 @@ fn serve_socket(stream: TcpStream, shared: &Mutex<Shared>, stop: &AtomicBool) {
     let id = {
         let mut state = lock(shared);
         state.next_id += 1;
-        state.driver = state.next_id;
-        let id = state.driver;
-        state.pages.push((id, queue));
+        let id = state.next_id;
+        state.pages.push(Page {
+            id,
+            sticks: message::Sticks::default(),
+            heard: None,
+            queue,
+        });
         id
     };
     run_socket(&mut socket, id, &events, shared, stop);
     let _ = socket.close(None);
     let _ = socket.flush();
-    let mut state = lock(shared);
-    state.pages.retain(|(page, _)| *page != id);
-    if state.driver == id {
-        // The driving phone has gone: the sticks let go at once.
-        state.left = [0.0; 2];
-        state.right = [0.0; 2];
-        state.last_message = None;
-    }
+    // Its sticks go with it.
+    lock(shared).pages.retain(|page| page.id != id);
 }
 
 /// Reads the page's stick messages and writes it the game's events, until either end stops.
@@ -249,12 +243,11 @@ fn run_socket(
     while !stop.load(Ordering::Relaxed) {
         match socket.read() {
             Ok(Message::Text(text)) => {
-                if let Some((left, right)) = message::parse(text.as_str()) {
+                if let Some(sticks) = message::parse(text.as_str()) {
                     let mut state = lock(shared);
-                    if state.driver == id {
-                        state.left = left;
-                        state.right = right;
-                        state.last_message = Some(Instant::now());
+                    for page in state.pages.iter_mut().filter(|p| p.id == id) {
+                        page.sticks = sticks;
+                        page.heard = Some(Instant::now());
                     }
                 }
             }

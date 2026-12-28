@@ -51,7 +51,7 @@ impl Empty {
             self.room.floor,
             strikers,
             &[],
-            nobody,
+            &[nobody],
         )
     }
 
@@ -194,7 +194,7 @@ fn rubble_does_not_hold_the_spider() {
     for _ in 0..(7.0 / STEP) as usize {
         lab.step(forward);
     }
-    let at = lab.rig.hull_pose(&lab.world).at;
+    let at = lab.me.rig.hull_pose(&lab.world).at;
     assert!(at.x > 11.0, "it is through the crates and beyond: {at}");
 }
 
@@ -209,7 +209,7 @@ fn the_same_sticks_wreck_the_same_yard() {
         for _ in 0..(5.0 / STEP) as usize {
             lab.step(forward);
         }
-        (lab.run, lab.rig.hull_pose(&lab.world).at)
+        (lab.run, lab.me.rig.hull_pose(&lab.world).at)
     };
     let (a, b) = (wreck(), wreck());
     assert!(a.0.smashed > 5, "it went through the crates: {:?}", a.0);
@@ -252,7 +252,7 @@ fn a_jump_lands_with_a_stomp() {
     for spot in 0..12 {
         let from = 4.4 + 0.12 * spot as f32;
         let mut lab = Lab::at(Tuning::embedded(), Place::Yard);
-        while lab.rig.hull_pose(&lab.world).at.x < from {
+        while lab.me.rig.hull_pose(&lab.world).at.x < from {
             lab.step(both(0.0, 0.8));
         }
         for _ in 0..(0.4 / STEP) as usize {

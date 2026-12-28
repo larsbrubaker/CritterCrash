@@ -103,9 +103,9 @@ fn main() -> ExitCode {
             url: "(held by --drive)".into(),
             qr_size: 0,
             qr_dark: Vec::new(),
-            read: Box::new(move || (sticks, true)),
+            read: Box::new(move || vec![(0, sticks)]),
             // Held sticks are no phone: there is nothing to tell.
-            send: Box::new(|_| {}),
+            send: Box::new(|_, _| {}),
         })
     } else {
         match PadServer::start(o.port) {
@@ -120,14 +120,14 @@ fn main() -> ExitCode {
                     qr_size: qr.size,
                     qr_dark: qr.dark,
                     read: Box::new(move || {
-                        let s = reader.state();
-                        let sticks = Sticks {
-                            left: Vec2::from(s.left),
-                            right: Vec2::from(s.right),
+                        let sticks = |(left, right): ([f32; 2], [f32; 2])| Sticks {
+                            left: Vec2::from(left),
+                            right: Vec2::from(right),
                         };
-                        (sticks, s.connected)
+                        let all = reader.pads().into_iter();
+                        all.map(|(id, s)| (id, sticks(s))).collect()
                     }),
-                    send: Box::new(move |event| server.send(event)),
+                    send: Box::new(move |to, event| server.send_to(to, event)),
                 })
             }
             Err(why) => {

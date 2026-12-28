@@ -58,23 +58,23 @@ impl Lab {
         match trick {
             Trick::Spin => {
                 let heading = self.heading();
-                self.fight.whirl = Some(Whirl {
+                self.me.fight.whirl = Some(Whirl {
                     began: now,
                     heading,
                     turned: 0.0,
-                    round: self.moves.round(),
+                    round: self.me.moves.round(),
                     from: heading,
                 });
                 self.hear(Sound::Spin, 0.9);
             }
             Trick::Launch => self.launch(),
             Trick::Shock => {
-                let power = self.moves.power();
+                let power = self.me.moves.power();
                 self.shock(power);
             }
             _ => {}
         }
-        self.combos.did(trick, now, self.tuning.fight.combo_gap);
+        self.me.combos.did(trick, now, self.tuning.fight.combo_gap);
     }
 
     /// Turns the spider through its leg spin, and sees to what it holds. Before the legs are steered.
@@ -85,7 +85,7 @@ impl Lab {
     }
 
     fn turn_round(&mut self, cmd: &mut Command) {
-        let Some(mut w) = self.fight.whirl else {
+        let Some(mut w) = self.me.fight.whirl else {
             return;
         };
         let f = &self.tuning.fight;
@@ -111,17 +111,17 @@ impl Lab {
         cmd.yaw_rate = w.round * pace * rate + off * f.spin_pull;
         cmd.whirl = true;
         // It is held there till it stands: landing would knock it off its heading.
-        let feet = self.controller.standing().iter().filter(|s| **s).count();
+        let feet = self.me.controller.standing().iter().filter(|s| **s).count();
         let done = t >= 1.0 && ((off.abs() < 0.04 && feet >= 3) || t > 1.7);
-        self.fight.whirl = (!done).then_some(w);
+        self.me.fight.whirl = (!done).then_some(w);
         if done {
-            self.fight.whirled = Some(self.time());
+            self.me.fight.whirled = Some(self.time());
         }
     }
 
     /// The middle of the spider's back, and the way it faces.
     fn back(&self) -> (Vec3, Vec2) {
-        let hull = self.rig.hull_pose(&self.world);
+        let hull = self.me.rig.hull_pose(&self.world);
         (hull.at, Vec2::from_angle(self.heading()))
     }
 
@@ -129,44 +129,49 @@ impl Lab {
         let now = self.time();
         let (at, ahead) = self.back();
         let g = self.tuning.grip.clone();
-        let holding = self.room.things.in_hand(&self.world);
-        match (self.moves.flicked(), holding) {
+        let holding = self.room.things.in_hand(&self.world, self.me.seat);
+        match (self.me.moves.flicked(), holding) {
             (Some(Flicked::Back), None) => {
                 let things = &self.room.things;
                 if let Some(which) = things.in_reach(&self.world, &g, at, ahead) {
-                    self.room.things.grab(&mut self.world, which);
-                    self.fight.grabs += 1;
+                    self.room.things.grab(&mut self.world, self.me.seat, which);
+                    self.me.fight.grabs += 1;
                     self.do_move(Trick::Grab, g.time);
                     self.hear(Sound::Grab, 0.8);
                 }
             }
-            (Some(Flicked::Forward), Some(_)) => self.fight.throw_next = true,
+            (Some(Flicked::Forward), Some(_)) => self.me.fight.throw_next = true,
             _ => {}
         }
-        let Some((size, high)) = self.room.things.in_hand(&self.world) else {
-            self.fight.throw_next = false;
+        let Some((size, high)) = self.room.things.in_hand(&self.world, self.me.seat) else {
+            self.me.fight.throw_next = false;
             return;
         };
-        if self.fight.throw_next && self.fight.whirl.is_none() {
-            self.fight.throw_next = false;
+        if self.me.fight.throw_next && self.me.fight.whirl.is_none() {
+            self.me.fight.throw_next = false;
             let from = at + Vec3::Z * (self.tuning.body.thickness / 2.0 + high);
             let swung = self
+                .me
                 .fight
                 .whirled
                 .is_some_and(|t| now - t < self.tuning.fight.combo_gap);
             let speed = g.throw * if swung { g.swung } else { 1.0 };
-            let velocity = match self.room.things.mark(&self.world, &g, from, ahead) {
+            let (rival, ahead) = self.throw_at(from, ahead);
+            let mark = rival.or_else(|| self.room.things.mark(&self.world, &g, from, ahead));
+            let velocity = match mark {
                 Some(mark) => lob(from, mark, speed),
                 None => (ahead * speed).extend(0.2 * speed),
             };
-            self.room.things.hurl(&mut self.world, velocity, now);
-            self.fight.throws += 1;
+            self.room
+                .things
+                .hurl(&mut self.world, self.me.seat, velocity, now);
+            self.me.fight.throws += 1;
             self.do_move(Trick::Throw, g.time);
             self.hear(Sound::Throw, 0.9);
             return;
         }
         // On its back; or, going round, out at the end of its legs.
-        let whirling = self.fight.whirl.is_some();
+        let whirling = self.me.fight.whirl.is_some();
         let to = if whirling {
             let out = self.tuning.body.radius + 0.9 + size.max_element() / 2.0;
             at + (ahead * out).extend(high * 0.5)
@@ -175,29 +180,29 @@ impl Lab {
         };
         let spin = b3::g(box3d_rust::body::body_get_angular_velocity(
             &self.world,
-            self.rig.hull,
+            self.me.rig.hull,
         ));
         self.room
             .things
-            .carry(&mut self.world, &g, to, spin.z, STEP);
+            .carry(&mut self.world, &g, self.me.seat, to, spin.z, STEP);
     }
 
     /// Begins a move that is not `moves`' to begin.
     fn do_move(&mut self, trick: Trick, length: f32) {
-        self.moves.start(trick, length);
+        self.me.moves.start(trick, length);
         self.name_trick(trick);
         self.begin_move(trick);
     }
 
     /// The charge, told in thirds as it grows.
     fn tell_charge(&mut self) {
-        let charge = self.moves.charge(&self.tuning);
+        let charge = self.me.moves.charge(&self.tuning);
         let thirds = charge.map_or(0, |c| (c * 3.0) as u32);
-        if thirds > self.fight.charged {
+        if thirds > self.me.fight.charged {
             self.hear(Sound::Charge, thirds as f32 / 3.0);
             self.shake = self.shake.max(0.1 * thirds as f32);
         }
-        self.fight.charged = thirds;
+        self.me.fight.charged = thirds;
     }
 
     /// How far a shock wave of `power` (0 to 1) reaches, metres.
@@ -211,9 +216,9 @@ impl Lab {
         let f = &self.tuning.fight;
         let [least, most] = f.shock_throw;
         let reach = self.shock_reach(power);
-        let hull = self.rig.hull_pose(&self.world);
-        let at = hull.at.truncate().extend(self.controller.ground() + 0.3);
-        self.blasts.push(Blast {
+        let hull = self.me.rig.hull_pose(&self.world);
+        let at = hull.at.truncate().extend(self.me.controller.ground() + 0.3);
+        self.me.blasts.push(Blast {
             at,
             radius: reach,
             throw: least + (most - least) * power,
@@ -225,15 +230,17 @@ impl Lab {
         self.effects.ring(at, 0.5 + 0.8 * power);
         self.shake = self.shake.max(0.5 + 0.5 * power);
         self.hear(Sound::Shock, 0.5 + 0.5 * power);
-        self.messages.push(format!("hit:{:.2}", 0.4 + 0.6 * power));
+        self.me
+            .messages
+            .push(format!("hit:{:.2}", 0.4 + 0.6 * power));
     }
 
     /// Pops what is loose round the spider up into the air.
     fn launch(&mut self) {
         let f = &self.tuning.fight;
-        let hull = self.rig.hull_pose(&self.world);
-        let at = hull.at.truncate().extend(self.controller.ground() + 0.3);
-        self.blasts.push(Blast {
+        let hull = self.me.rig.hull_pose(&self.world);
+        let at = hull.at.truncate().extend(self.me.controller.ground() + 0.3);
+        self.me.blasts.push(Blast {
             at,
             radius: f.launch_reach,
             // Backwards: in, not out.
@@ -245,22 +252,22 @@ impl Lab {
         self.effects.ring(at, 0.8);
         self.shake = self.shake.max(0.5);
         self.hear(Sound::Launch, 0.9);
-        self.messages.push("hit:0.50".into());
+        self.me.messages.push("hit:0.50".into());
     }
 
     /// Every blow over an area this step: a landing, a spin's sweep, a shock wave.
     pub(crate) fn blows(&mut self, hull: &Pose) -> Vec<Blast> {
         let landed = self.landing(hull);
         // Charged as it comes down: it goes off here.
-        if landed.is_some() && self.moves.go_off(&self.tuning) {
+        if landed.is_some() && self.me.moves.go_off(&self.tuning) {
             self.name_trick(Trick::Shock);
             self.begin_move(Trick::Shock);
         }
-        let mut all = std::mem::take(&mut self.blasts);
+        let mut all = std::mem::take(&mut self.me.blasts);
         all.extend(landed);
-        if let Some(w) = self.fight.whirl {
+        if let Some(w) = self.me.fight.whirl {
             let f = &self.tuning.fight;
-            let held = self.room.things.in_hand(&self.world);
+            let held = self.room.things.in_hand(&self.world, self.me.seat);
             let longer = held.map_or(0.0, |(size, _)| 0.5 + 0.5 * size.max_element());
             if self.time() - w.began > self.tuning.moves.spin_push {
                 all.push(Blast {
@@ -308,26 +315,31 @@ impl Lab {
     /// Something of the spider's has hit: a combo may be won by it.
     pub(crate) fn combo_hit(&mut self) {
         let (now, gap) = (self.time(), self.tuning.fight.combo_gap);
-        let Some(won) = self.combos.hit(now, gap, &self.tuning.combos) else {
+        let Some(won) = self.me.combos.hit(now, gap, &self.tuning.combos) else {
             return;
         };
         let (name, points) = (won.name.clone(), won.points);
-        self.combos_won += 1;
-        let at = self.rig.hull_pose(&self.world).at + Vec3::Z * 1.5;
+        self.me.combos_won += 1;
+        let at = self.me.rig.hull_pose(&self.world).at + Vec3::Z * 1.5;
         self.count(points, at);
         self.show_combo(name);
         self.hear(Sound::Combo, 1.0);
-        self.messages.push("smash".into());
+        self.me.messages.push("smash".into());
     }
 
     /// What could be done right now that has not been done yet, for the screen to say.
     pub fn hint(&self) -> Option<&'static str> {
-        if self.room.things.in_hand(&self.world).is_some() {
-            return (self.fight.throws < 2).then_some("flick both up to throw");
+        if self
+            .room
+            .things
+            .in_hand(&self.world, self.me.seat)
+            .is_some()
+        {
+            return (self.me.fight.throws < 2).then_some("flick both up to throw");
         }
         let (at, ahead) = self.back();
         let g = &self.tuning.grip;
         let near = self.room.things.in_reach(&self.world, g, at, ahead);
-        (self.fight.grabs < 2 && near.is_some()).then_some("flick both back to grab")
+        (self.me.fight.grabs < 2 && near.is_some()).then_some("flick both back to grab")
     }
 }

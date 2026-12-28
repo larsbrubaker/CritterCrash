@@ -14,18 +14,23 @@
 //!   thumb goes), on a desktop both sticks as rings in the bottom corners;
 //! - top right, on a desktop: the QR code a phone scans to become the controller, or that it
 //!   is connected;
+//! - in a brawl, a card for each critter beside the clock, a name over each, and who won;
 //! - at the goal: the time and the run's numbers.
 
 use agg_gui::draw_ctx::DrawCtx;
 use agg_gui::Color;
 use glam::{Vec2, Vec3};
 
+use crate::brawl::Brawl;
+use crate::critter::Critter;
 use crate::lab::Place;
 use crate::look;
 use crate::moves::Trick;
 use crate::round::{Round, SHOWN};
+use crate::seats::SEATS;
+use crate::spider::COATS;
 use crate::steer::Steering;
-use crate::view::{LabState, CORNER};
+use crate::view::{LabState, CORNER, NEXT_MATCH};
 
 const CYAN: Color = Color::rgba(0.22, 0.91, 1.0, 1.0);
 const CORAL: Color = Color::rgba(1.0, 0.42, 0.42, 1.0);
@@ -83,7 +88,14 @@ fn corner(ctx: &mut dyn DrawCtx, x: f64, top: f64, over: Option<&str>, label: &s
 
 /// What there is to win, until the first push starts the clock.
 fn aim(s: &LabState) -> Option<String> {
-    let round = s.lab.round.as_ref().filter(|_| !s.lab.run.started)?;
+    if s.lab.run.started {
+        return None;
+    }
+    if s.lab.brawl.is_some() {
+        let win = s.lab.tuning.brawl.win;
+        return Some(format!("Knock them off the deck! First to {win} wins."));
+    }
+    let round = s.lab.round.as_ref()?;
     let seconds = round.left.round();
     Some(match s.best {
         0 => format!("{seconds} seconds. Wreck everything!"),
@@ -192,16 +204,16 @@ fn qr(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64, pad: f64) {
     let Some(p) = &s.pad else {
         return;
     };
-    if s.phone {
+    if s.phone && s.lab.brawl.is_none() {
         let msg = "PHONE CONNECTED";
         let mw = text_width(ctx, msg, 14.0);
         text(ctx, msg, w - pad - mw, h - pad - 16.0, 14.0, INK);
         return;
     }
-    if p.qr_size == 0 {
+    if p.qr_size == 0 || s.seats.count() == SEATS {
         return;
     }
-    let module = 4.0;
+    let module = if s.lab.brawl.is_some() { 3.0 } else { 4.0 };
     let quiet = 4.0 * module;
     let side = p.qr_size as f64 * module + 2.0 * quiet;
     let (x0, y0) = (w - pad - side, h - pad - side);
@@ -221,7 +233,11 @@ fn qr(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64, pad: f64) {
         }
     }
     ctx.fill();
-    let a = "Scan to drive with your phone";
+    let a = if s.lab.brawl.is_some() {
+        "Scan to join in: up to four"
+    } else {
+        "Scan to drive; two phones make a brawl"
+    };
     let aw = text_width(ctx, a, 12.0);
     text(ctx, a, w - pad - aw, y0 - 16.0, 12.0, INK);
     let uw = text_width(ctx, &p.url, 11.0);
@@ -315,6 +331,143 @@ fn round_top(ctx: &mut dyn DrawCtx, s: &LabState, round: &Round, w: f64, top: f6
     ctx.fill();
 }
 
+/// A critter's card in a brawl, its middle at `cx`: its colour, name, knock-outs and how loose its
+/// bolts are.
+fn card(ctx: &mut dyn DrawCtx, s: &LabState, c: &Critter, cx: f64, top: f64) {
+    let t = &s.lab.tuning.brawl;
+    let coat = coat(c.seat);
+    let (x, y) = (cx - CARD / 2.0 + 4.0, top - 50.0);
+    let wide = CARD - 8.0;
+    ctx.set_fill_color(faded(INK, 0.55));
+    ctx.begin_path();
+    ctx.rounded_rect(x, y, wide, 46.0, 10.0);
+    ctx.fill();
+    ctx.set_fill_color(coat);
+    ctx.begin_path();
+    ctx.rounded_rect(x, y, 6.0, 46.0, 3.0);
+    ctx.fill();
+    let points = c.fighter.points.to_string();
+    let size = 28.0;
+    let from = x + wide - 10.0 - text_width(ctx, &points, size);
+    text(ctx, &points, from, y + 17.0, size, PAPER);
+    text(ctx, &s.lab.name(c.seat), x + 14.0, y + 26.0, 12.0, PAPER);
+    // How loose: the bar fills, and goes from cyan by gold to coral.
+    let loose = (c.fighter.loose / t.most).clamp(0.0, 1.0);
+    let color = match loose {
+        l if l < 0.34 => CYAN,
+        l if l < 0.67 => GOLD,
+        _ => CORAL,
+    };
+    let (bx, by, long) = (x + 14.0, y + 9.0, wide - 24.0);
+    ctx.set_fill_color(faded(PAPER, 0.25));
+    ctx.begin_path();
+    ctx.rounded_rect(bx, by, long, 6.0, 3.0);
+    ctx.fill();
+    if loose > 0.02 {
+        ctx.set_fill_color(color);
+        ctx.begin_path();
+        ctx.rounded_rect(bx, by, long * loose as f64, 6.0, 3.0);
+        ctx.fill();
+    }
+}
+
+/// How wide a card is, pixels.
+const CARD: f64 = 118.0;
+
+fn coat(seat: usize) -> Color {
+    let c = COATS[seat % COATS.len()];
+    let part = |shift: u32| ((c >> shift) & 0xff) as f32 / 255.0;
+    Color::rgba(part(16), part(8), part(0), 1.0)
+}
+
+/// A brawl while it runs: the time left between the critters' cards, and each one's name over it.
+fn brawl_top(ctx: &mut dyn DrawCtx, s: &LabState, brawl: &Brawl, w: f64, h: f64) {
+    let lab = &s.lab;
+    let all: Vec<&Critter> = lab.critters().collect();
+    let aspect = (w / h.max(1.0)) as f32;
+    let to_screen = look::camera(lab, aspect).view_proj(aspect);
+    for c in all.iter().filter(|c| c.seat > 0 || brawl.shared) {
+        let at = to_screen.project_point3(lab.place_of(c) + Vec3::Z * 1.7);
+        if (0.0..1.0).contains(&at.z) {
+            let x = (at.x as f64 + 1.0) / 2.0 * w;
+            let y = (at.y as f64 + 1.0) / 2.0 * h;
+            banner(ctx, &lab.name(c.seat), x, y, 14.0, coat(c.seat));
+        }
+    }
+    let cx = w / 2.0;
+    let last = brawl.left < 10.0 || brawl.sudden;
+    let left = clock(brawl.left.ceil());
+    let left = if brawl.sudden {
+        "NEXT ONE WINS"
+    } else {
+        left.trim_end_matches(".0")
+    };
+    let color = if last { CORAL } else { PAPER };
+    let size = if brawl.sudden { 15.0 } else { 26.0 };
+    banner(ctx, left, cx, h - 40.0, size, color);
+    // Beside the clock where there is room between the corner buttons, and under it where not.
+    let half = all.len().div_ceil(2) as f64;
+    let gap = if brawl.sudden { 130.0 } else { 84.0 };
+    let beside = w / 2.0 - gap / 2.0 - half * CARD > 2.0 * CORNER as f64;
+    for (k, c) in all.iter().enumerate() {
+        if beside {
+            let place = k as f64 + 0.5 - half;
+            let side = place.signum();
+            card(ctx, s, c, cx + side * gap / 2.0 + place * CARD, h - 8.0);
+        } else {
+            // Two to a row on a narrow screen, clear of the button on the right.
+            let row = (k / 2) as f64;
+            let x = (w - CORNER as f64) / 2.0 + ((k % 2) as f64 - 0.5) * CARD;
+            card(ctx, s, c, x, h - CORNER as f64 - 4.0 - 52.0 * row);
+        }
+    }
+}
+
+/// Who won the brawl, and the button for the next.
+fn brawl_result(ctx: &mut dyn DrawCtx, s: &LabState, brawl: &Brawl, w: f64, h: f64) {
+    let (Some((low, size)), Some(winner)) = (s.go_again(), brawl.winner) else {
+        return;
+    };
+    let count = s.lab.critters().count() as f64;
+    let (pw, ph) = (w.min(420.0), 150.0 + 24.0 * count);
+    let (x, y, cx) = ((w - pw) / 2.0, h / 2.0 - 122.0, w / 2.0);
+    ctx.set_fill_color(faded(INK, 0.84));
+    ctx.begin_path();
+    ctx.rounded_rect(x, y, pw, ph, 18.0);
+    ctx.fill();
+    let name = s.lab.name(winner);
+    let title = if name == "YOU" {
+        "YOU WIN!".to_string()
+    } else {
+        format!("{name} WINS!")
+    };
+    let wide = text_width(ctx, &title, 34.0).max(1.0);
+    let title_size = 34.0 * (0.9 * pw / wide).min(1.0);
+    banner(ctx, &title, cx, y + ph - 48.0, title_size, coat(winner));
+    for c in s.lab.critters() {
+        let line = format!("{}   {}", s.lab.name(c.seat), c.fighter.points);
+        let at = y + ph - 80.0 - 24.0 * c.seat as f64;
+        banner(ctx, &line, cx, at, 17.0, coat(c.seat));
+    }
+    ctx.set_fill_color(CORAL);
+    ctx.begin_path();
+    ctx.rounded_rect(
+        low.x as f64,
+        low.y as f64,
+        size.x as f64,
+        size.y as f64,
+        14.0,
+    );
+    ctx.fill();
+    let left = (NEXT_MATCH - brawl.since).max(0.0).ceil();
+    let again = match (brawl.shared, s.touching()) {
+        (true, _) => format!("NEXT IN {left}"),
+        (false, true) => "GO AGAIN".into(),
+        (false, false) => "R: GO AGAIN".into(),
+    };
+    banner(ctx, &again, cx, low.y as f64 + 17.0, 20.0, PAPER);
+}
+
 /// The round's result, and the button for the next.
 fn result(ctx: &mut dyn DrawCtx, s: &LabState, round: &Round, w: f64, h: f64) {
     let t = &s.lab.tuning.round;
@@ -339,7 +492,7 @@ fn result(ctx: &mut dyn DrawCtx, s: &LabState, round: &Round, w: f64, h: f64) {
     banner(ctx, &best, cx, y + ph - 116.0, 16.0, GOLD);
     let numbers = format!(
         "brought down {}   combos {}   longest chain {}",
-        s.lab.run.downed, s.lab.combos_won, round.longest
+        s.lab.run.downed, s.lab.me.combos_won, round.longest
     );
     banner(ctx, &numbers, cx, y + ph - 140.0, 14.0, CYAN);
     if let Some(next) = t.medals.get(round.medal(t)) {
@@ -370,7 +523,7 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     let rush = if dashing {
         1.0
     } else {
-        ((lab.moves.gear() - 0.35) / 0.65).clamp(0.0, 1.0)
+        ((lab.me.moves.gear() - 0.35) / 0.65).clamp(0.0, 1.0)
     };
     if rush > 0.0 {
         speed_lines(ctx, w, h, lab.time(), rush);
@@ -384,11 +537,18 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
         corner(ctx, right, h, Some("STEER"), s.steering.name());
         let next = lab.place().next().name();
         corner(ctx, right, h - CORNER as f64, Some("GO TO"), next);
+    } else if lab.brawl.is_some() {
+        // The cards have the top: the keys go along the bottom, until it starts.
+        text(ctx, "CRITTER CRASH", pad, h - pad - 18.0, 20.0, INK);
+        if !lab.run.started {
+            let keys = "arrows: go   Q E: leg spin   space: jump   F: shock wave   down, up: grab, throw   R: again   C: place";
+            fitted(ctx, keys, w, pad + 64.0, 14.0, PAPER);
+        }
     } else {
         text(ctx, "CRITTER CRASH", pad, h - pad - 18.0, 20.0, INK);
         let assist = format!(
             "balance assist {:.2}   [ / ] to change",
-            lab.controller.assist
+            lab.me.controller.assist
         );
         text(ctx, &assist, pad, h - pad - 40.0, 13.0, INK);
         // In a narrow window the keys take two lines, clear of the clock in the middle.
@@ -412,6 +572,13 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     if let Some(round) = round.filter(|r| !r.over()) {
         gains(ctx, s, round, w, h);
         round_top(ctx, s, round, w, h - 6.0);
+    } else if let Some(brawl) = lab.brawl.as_ref() {
+        if !brawl.over() {
+            brawl_top(ctx, s, brawl, w, h);
+            if let Some(aim) = aim(s).filter(|_| !touch) {
+                fitted(ctx, &aim, w, h * 0.7, 26.0, GOLD);
+            }
+        }
     } else if lab.place() != Place::Yard {
         let count = format!("smashed {}   popped {}", run.smashed, run.popped);
         banner(ctx, &clock(run.clock), cx, h - pad - 30.0, 30.0, PAPER);
@@ -419,8 +586,10 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     }
 
     // The trick as it starts, and a notice under it.
-    let won = lab.combo().filter(|c| c.1 < 1.4);
-    if let Some((trick, ago)) = lab.last_trick() {
+    // On a picture several share, each one's phone says it instead.
+    let shared = lab.shared();
+    let won = lab.combo().filter(|c| c.1 < 1.4 && !shared);
+    if let Some((trick, ago)) = lab.last_trick().filter(|_| !shared) {
         // A combo's name takes its place, until the next move.
         if ago < 0.9 && won.is_none_or(|c| ago < c.1) {
             let size = 52.0 * (1.0 + 0.3 * (1.0 - (ago / 0.12).min(1.0) as f64));
@@ -433,6 +602,11 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
             // Clear of the clock on a low screen.
             let chain = round.map_or(0.0, |r| if r.chain > 1 { 30.0 } else { 0.0 });
             let y = (h * 0.72).min(h - pad - 118.0 - chain);
+            // In a brawl the rival is there: it goes low, and small.
+            let (y, size) = match lab.brawl {
+                Some(_) => (pad + 46.0, size * 0.5),
+                None => (y, size),
+            };
             fitted(ctx, &format!("{name}!"), w, y, size, CORAL);
         }
     }
@@ -453,6 +627,15 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
         }
     }
 
+    if let Some(brawl) = lab.brawl.as_ref().filter(|b| b.over()) {
+        brawl_result(ctx, s, brawl, w, h);
+    }
+    if shared {
+        // No one critter's speed or sticks: only the way in for whoever wants to join.
+        qr(ctx, s, w, h, pad);
+        return;
+    }
+
     // Speed and gear.
     let speed = format!("{:.1} m/s", lab.going().length());
     banner(ctx, &speed, cx, pad + 22.0, 18.0, PAPER);
@@ -463,7 +646,13 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     ctx.fill();
     ctx.set_fill_color(CORAL);
     ctx.begin_path();
-    ctx.rounded_rect((w - gw) / 2.0, pad, gw * lab.moves.gear() as f64, 8.0, 3.0);
+    ctx.rounded_rect(
+        (w - gw) / 2.0,
+        pad,
+        gw * lab.me.moves.gear() as f64,
+        8.0,
+        3.0,
+    );
     ctx.fill();
 
     // The sticks.

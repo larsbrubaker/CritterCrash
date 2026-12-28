@@ -19,13 +19,12 @@ use glam::{Vec2, Vec3};
 
 use crate::b3;
 use crate::bolts::{throw, Blast, Event, Runner, Striker};
+use crate::brawl::{self, Brawl};
 use crate::camera::Follow;
-use crate::combo::Combos;
-use crate::controller::Controller;
+use crate::critter::Critter;
 use crate::effects::Effects;
-use crate::fight::Fight;
-use crate::moves::{Moves, Sticks, Trick};
-use crate::rig::{Pose, Rig};
+use crate::moves::{Sticks, Trick};
+use crate::rig::Pose;
 use crate::room::{colors, Kind, Room};
 use crate::round::Round;
 use crate::steer::Hand;
@@ -42,6 +41,16 @@ const MOST_STEPS: u32 = 16;
 pub enum Input {
     Sticks(Sticks),
     Hand(Hand),
+}
+
+impl Input {
+    /// Whether it asks for anything.
+    pub fn pushes(&self) -> bool {
+        match self {
+            Input::Sticks(s) => s.left.length() + s.right.length() > 0.2,
+            Input::Hand(h) => h.toward.length() > 0.1 || h.wind,
+        }
+    }
 }
 
 impl From<Sticks> for Input {
@@ -64,6 +73,8 @@ pub enum Place {
     Yard,
     /// The course, from the start to the goal (`room`).
     Course,
+    /// A deck with no rail, for knocking one another off (`brawl`).
+    Brawl,
     /// Bare ground, for measuring the walk.
     Bare,
 }
@@ -73,22 +84,25 @@ impl Place {
         match self {
             Place::Yard => "YARD",
             Place::Course => "COURSE",
+            Place::Brawl => "BRAWL",
             Place::Bare => "BARE",
         }
     }
 
-    /// The other place to play.
+    /// The next place to play, round and round.
     pub fn next(self) -> Place {
         match self {
-            Place::Yard => Place::Course,
+            Place::Yard => Place::Brawl,
+            Place::Brawl => Place::Course,
             _ => Place::Yard,
         }
     }
 
-    fn build(self, world: &mut World) -> Room {
+    fn build(self, world: &mut World, t: &Tuning) -> Room {
         match self {
             Place::Yard => yard::build(world),
             Place::Course => Room::build(world),
+            Place::Brawl => brawl::build(world, t),
             Place::Bare => Room::bare(world),
         }
     }
@@ -120,6 +134,8 @@ pub enum Sound {
     Grab,
     Throw,
     Combo,
+    /// A critter knocked out of a brawl.
+    Out,
     /// The last seconds, one by one, and the end.
     Tick,
     End,
@@ -144,6 +160,7 @@ impl Sound {
             Sound::Grab => "grab",
             Sound::Throw => "throw",
             Sound::Combo => "combo",
+            Sound::Out => "out",
             Sound::Tick => "tick",
             Sound::End => "end",
         }
@@ -174,53 +191,30 @@ pub struct Run {
 pub struct Lab {
     pub tuning: Tuning,
     pub world: World,
-    pub rig: Rig,
     pub room: Room,
-    pub controller: Controller,
-    pub moves: Moves,
+    /// The critter whose turn it is while a step runs, and the first one between steps; and the
+    /// rest of them, in order (`Lab::each`).
+    pub me: Critter,
+    pub(crate) others: Vec<Critter>,
     pub follow: Follow,
     pub effects: Effects,
     pub run: Run,
     owed: f32,
-    time: f32,
-    /// The last trick and when it started.
-    last_trick: Option<(Trick, f32)>,
-    /// The thruster's burn this step, 0 to 1 of a dash's.
-    burn: f32,
+    pub(crate) time: f32,
     /// The last notice for the screen (a checkpoint, a fall) and when.
-    notice: Option<(String, f32)>,
-    /// The sticks this frame, for the screen to show.
-    sticks: Sticks,
+    pub(crate) notice: Option<(String, f32)>,
     /// How hard the camera shakes now, 0 to 1.
     pub(crate) shake: f32,
-    /// The hull's velocity and which legs stood after the last step, to see blows and
-    /// footfalls.
-    hull_velocity: Vec3,
-    stood: [bool; 6],
-    pub(crate) messages: Vec<String>,
     place: Place,
-    /// The boots after the last step, to know how fast they move.
-    boots: Option<[Vec3; 6]>,
     /// Seconds of slow time left, after something big came down.
-    slow: f32,
+    pub(crate) slow: f32,
     /// Seconds the world still stands still, and seconds before it may again.
     stop: f32,
     stop_again: f32,
-    /// When the slam that has started lands.
-    slam: Option<f32>,
-    /// Which way a rail is turning it, 1 counter-clockwise or -1, while one is.
-    round_by: f32,
-    /// The fastest it has come down in the fall it is in, metres a second.
-    falling: f32,
     /// The round, in the yard.
     pub round: Option<Round>,
-    /// The fighting moves, their blows for the coming step, and the moves done in a row.
-    pub fight: Fight,
-    pub(crate) blasts: Vec<Blast>,
-    pub(crate) combos: Combos,
-    pub combos_won: u32,
-    /// The last combo won and when.
-    combo: Option<(String, f32)>,
+    /// The match, in a brawl.
+    pub brawl: Option<Brawl>,
     sounds: Vec<(Sound, f32)>,
 }
 
@@ -242,55 +236,50 @@ impl Lab {
         Lab::at(tuning, Place::Bare)
     }
 
-    /// The spider in `place`.
+    /// The spider in `place`; in a brawl, one player and a computer rival.
     pub fn at(tuning: Tuning, place: Place) -> Lab {
+        match place {
+            Place::Brawl => Lab::brawl(tuning, &[true, false]),
+            _ => Lab::alone(tuning, place),
+        }
+    }
+
+    pub(crate) fn alone(tuning: Tuning, place: Place) -> Lab {
         let mut world = new_world();
-        let room = place.build(&mut world);
-        let rig = Rig::build(&mut world, &tuning, Vec3::ZERO, 0.0);
-        let controller = Controller::new(&tuning, &world, &rig);
+        let room = place.build(&mut world, &tuning);
+        let me = Critter::new(&mut world, &tuning, 0, Vec3::ZERO, 0.0);
         let follow = Follow::new(&tuning.camera, 0.0);
         let round = (place == Place::Yard).then(|| Round::new(&tuning.round));
         Lab {
             tuning,
             world,
-            rig,
             room,
-            controller,
-            moves: Moves::new(),
+            me,
+            others: Vec::new(),
             follow,
             effects: Effects::default(),
             run: Run::default(),
             owed: 0.0,
             time: 0.0,
-            last_trick: None,
-            burn: 0.0,
             notice: None,
-            sticks: Sticks::default(),
             shake: 0.0,
-            hull_velocity: Vec3::ZERO,
-            stood: [false; 6],
-            messages: Vec::new(),
             place,
-            boots: None,
             slow: 0.0,
             stop: 0.0,
             stop_again: 0.0,
-            slam: None,
-            round_by: 0.0,
-            falling: 0.0,
             round,
-            fight: Fight::default(),
-            blasts: Vec::new(),
-            combos: Combos::default(),
-            combos_won: 0,
-            combo: None,
+            brawl: None,
             sounds: Vec::new(),
         }
     }
 
-    /// The same place from the start, keeping the tuning and the assist's level.
+    /// The same place from the start, with the same players, keeping the tuning and the assist's
+    /// level.
     pub fn reset(&mut self) {
-        self.go(self.place);
+        match self.brawl.as_ref().map(|_| self.hands()) {
+            Some(hands) => self.start_brawl(&hands),
+            None => self.go(self.place),
+        }
     }
 
     pub fn place(&self) -> Place {
@@ -299,9 +288,9 @@ impl Lab {
 
     /// Goes to `place`, from its start.
     pub fn go(&mut self, place: Place) {
-        let assist = self.controller.assist;
+        let assist = self.me.controller.assist;
         *self = Lab::at(self.tuning.clone(), place);
-        self.controller.assist = assist;
+        self.me.controller.assist = assist;
     }
 
     /// Moves the spider to checkpoint `index` (the last one if there are fewer), for practising
@@ -313,25 +302,13 @@ impl Lab {
 
     /// Puts the spider back on its feet at the last checkpoint, the course as it is.
     fn respawn(&mut self) {
-        let assist = self.controller.assist;
         let at = self.room.checkpoints[self.run.checkpoint];
         // Whatever it had in hand falls.
         self.room
             .things
-            .hurl(&mut self.world, Vec3::ZERO, self.time);
-        self.fight.whirl = None;
-        self.blasts.clear();
-        self.rig.remove(&mut self.world);
-        self.rig = Rig::build(&mut self.world, &self.tuning, at, 0.0);
-        self.controller = Controller::new(&self.tuning, &self.world, &self.rig);
-        self.controller.assist = assist;
-        self.moves = Moves::new();
+            .hurl(&mut self.world, self.me.seat, Vec3::ZERO, self.time);
+        self.me.stand(&mut self.world, &self.tuning, at, 0.0);
         self.follow = Follow::new(&self.tuning.camera, 0.0);
-        self.hull_velocity = Vec3::ZERO;
-        self.stood = [false; 6];
-        self.boots = None;
-        self.slam = None;
-        self.falling = 0.0;
     }
 
     pub(crate) fn hear(&mut self, sound: Sound, loud: f32) {
@@ -341,7 +318,7 @@ impl Lab {
     }
 
     /// Stops the world for a moment, `strength` 0 to 1, unless it has only just stopped.
-    fn hold(&mut self, strength: f32) {
+    pub(crate) fn hold(&mut self, strength: f32) {
         if self.stop_again <= 0.0 {
             self.stop = self.tuning.feel.stop * strength.clamp(0.0, 1.0);
             self.stop_again = self.tuning.feel.stop_apart;
@@ -356,11 +333,17 @@ impl Lab {
 
     /// Runs the lab on by `dt` seconds steered by `input`.
     pub fn advance(&mut self, dt: f32, input: impl Into<Input>) {
-        let input = input.into();
-        self.sticks = match input {
-            Input::Sticks(s) => s,
-            Input::Hand(_) => Sticks::default(),
-        };
+        self.advance_all(dt, &[input.into()]);
+    }
+
+    /// The same with several players, each critter steered by the input in its place.
+    pub fn advance_all(&mut self, dt: f32, inputs: &[Input]) {
+        self.each(|lab, k| {
+            lab.me.sticks = match inputs.get(k) {
+                Some(Input::Sticks(s)) => *s,
+                _ => Sticks::default(),
+            };
+        });
         let dt = dt.clamp(0.0, 0.25);
         self.shake *= (-self.tuning.feel.shake_ease * dt).exp();
         self.stop_again -= dt;
@@ -377,29 +360,108 @@ impl Lab {
         self.owed = (self.owed + dt).min(STEP * MOST_STEPS as f32);
         while self.owed >= STEP {
             self.owed -= STEP;
-            self.step(input);
+            self.step_all(inputs);
         }
         self.effects.update(dt);
     }
 
+    /// Does `f` for every critter in turn, each being `me` while it lasts. `f` is given its place.
+    pub(crate) fn each(&mut self, mut f: impl FnMut(&mut Lab, usize)) {
+        for k in 0..=self.others.len() {
+            self.turn(k, |lab| f(lab, k));
+        }
+    }
+
+    /// Does `f` with critter `k` as `me`, and the rest as `others`.
+    pub(crate) fn turn<R>(&mut self, k: usize, f: impl FnOnce(&mut Lab) -> R) -> R {
+        if k == 0 {
+            return f(self);
+        }
+        std::mem::swap(&mut self.me, &mut self.others[k - 1]);
+        let given = f(self);
+        std::mem::swap(&mut self.me, &mut self.others[k - 1]);
+        given
+    }
+
+    /// Every critter, in order.
+    pub fn critters(&self) -> impl Iterator<Item = &Critter> {
+        std::iter::once(&self.me).chain(&self.others)
+    }
+
     /// One physics step.
     pub fn step(&mut self, input: impl Into<Input>) {
-        let input = input.into();
+        self.step_all(&[input.into()]);
+    }
+
+    /// One physics step, each critter steered by the input in its place.
+    pub fn step_all(&mut self, inputs: &[Input]) {
         self.time += STEP;
-        let pushing = match input {
-            Input::Sticks(s) => s.left.length() + s.right.length() > 0.2,
-            Input::Hand(h) => h.toward.length() > 0.1 || h.wind,
-        };
-        self.run.started |= pushing;
+        self.run.started |= inputs.iter().any(Input::pushes);
         if self.run.started && self.run.finished.is_none() {
             self.run.clock += STEP;
         }
+        let first = inputs.first().copied().unwrap_or(Sticks::default().into());
+        self.each(|lab, k| {
+            let given = inputs.get(k).copied();
+            let input = lab.fighting_input(given.unwrap_or(Sticks::default().into()));
+            lab.steer(input);
+        });
+        self.rollers();
+        self.world.step(STEP, self.tuning.solver.sub_steps);
+
+        self.watch(first);
+        let brawling = self.brawl.is_some();
+        self.each(|lab, _| {
+            let hull = lab.me.rig.hull_pose(&lab.world);
+            lab.notice_blows(&hull);
+            if !brawling {
+                lab.notice_course(&hull);
+            }
+        });
+        self.things();
+        self.run_round();
+        self.run_brawl();
+    }
+
+    /// Moves the camera after them.
+    fn watch(&mut self, input: Input) {
+        if self.shared() {
+            let all: Vec<Vec3> = self
+                .critters()
+                .map(|c| c.rig.hull_pose(&self.world).at)
+                .collect();
+            self.follow.frame(&self.tuning.brawl, STEP, &all);
+            return;
+        }
+        // Two sticks steer from the spider's own seat, so the camera turns with it. One hand
+        // points at the screen, so the camera keeps looking along the course.
+        let yaw = match input {
+            // It does not go round with a leg spin.
+            Input::Sticks(_) => self
+                .me
+                .fight
+                .whirl
+                .map_or_else(|| self.heading(), |w| w.from),
+            Input::Hand(_) => 0.0,
+        };
+        let going = self.going();
+        let mut t = self.tuning.camera.clone();
+        if self.brawl.is_some() {
+            // Further back, for the rival to be in the picture.
+            t.near = self.tuning.brawl.solo_near;
+        }
+        self.follow.update(&t, STEP, yaw, going);
+    }
+
+    /// Reads one critter's input and drives its legs for the coming step.
+    fn steer(&mut self, input: Input) {
         let speed = self.forward_speed();
         let (mut cmd, started) = match input {
-            Input::Sticks(s) => self.moves.read(s, STEP, speed, &self.tuning),
+            Input::Sticks(s) if self.me.fighter.by_screen => self.read_by_screen(s),
+            Input::Sticks(s) => self.me.moves.read(s, STEP, speed, &self.tuning),
             Input::Hand(h) => {
                 let yaw = self.heading();
-                self.moves.answer(h, STEP, yaw, speed, &self.tuning)
+                self.me.moves.answer(h, STEP, yaw, speed, &self.tuning)
             }
         };
         cmd.yaw_rate += self.glance(cmd.velocity.x);
@@ -409,46 +471,32 @@ impl Lab {
             match t {
                 Trick::Dash => self.hear(Sound::Dash, 0.8),
                 Trick::Jump => self.hear(Sound::Jump, 0.7),
-                Trick::Slam => self.slam = Some(self.time + self.tuning.feel.slam_lands),
+                Trick::Slam => self.me.slam = Some(self.time + self.tuning.feel.slam_lands),
                 _ => {}
             }
         }
         self.fight(&mut cmd);
-        self.burn = (cmd.thrust / self.tuning.moves.dash_thrust.max(1e-3)).clamp(0.0, 1.0);
-        self.controller
-            .step(&self.tuning, &mut self.world, &self.rig, &cmd, STEP);
-        self.rollers();
-        self.world.step(STEP, self.tuning.solver.sub_steps);
-
-        let hull = self.rig.hull_pose(&self.world);
-        // Two sticks steer from the spider's own seat, so the camera turns with it. One hand
-        // points at the screen, so the camera keeps looking along the course.
-        let yaw = match input {
-            // It does not go round with a leg spin.
-            Input::Sticks(_) => self.fight.whirl.map_or_else(|| self.heading(), |w| w.from),
-            Input::Hand(_) => 0.0,
-        };
-        let going = self.going();
-        self.follow.update(&self.tuning.camera, STEP, yaw, going);
-        self.notice_blows(&hull);
-        self.notice_course(&hull);
-        self.things(&hull);
-        self.run_round();
+        self.reel(&mut cmd);
+        self.me.burn = (cmd.thrust / self.tuning.moves.dash_thrust.max(1e-3)).clamp(0.0, 1.0);
+        self.me
+            .controller
+            .step(&self.tuning, &mut self.world, &self.me.rig, &cmd, STEP);
     }
 
     /// Has the screen and the phone say a trick's name.
     pub(crate) fn name_trick(&mut self, trick: Trick) {
-        self.last_trick = Some((trick, self.time));
-        self.messages.push(format!("trick:{}", trick.name()));
+        self.me.last_trick = Some((trick, self.time));
+        self.me.messages.push(format!("trick:{}", trick.name()));
     }
 
     pub(crate) fn show_combo(&mut self, name: String) {
-        self.combo = Some((name, self.time));
+        self.me.combo = Some((name, self.time));
     }
 
     /// The last combo won and how many seconds ago.
     pub fn combo(&self) -> Option<(&str, f32)> {
-        self.combo
+        self.me
+            .combo
             .as_ref()
             .map(|(n, at)| (n.as_str(), self.time - at))
     }
@@ -458,10 +506,10 @@ impl Lab {
     fn glance(&mut self, speed: f32) -> f32 {
         let f = &self.tuning.feel;
         let Some((low, high)) = self.room.pen.filter(|_| speed > 0.5) else {
-            self.round_by = 0.0;
+            self.me.round_by = 0.0;
             return 0.0;
         };
-        let at = self.rig.hull_pose(&self.world).at.truncate();
+        let at = self.me.rig.hull_pose(&self.world).at.truncate();
         let ahead = Vec2::from_angle(self.heading());
         let sides = [
             (high.x - at.x, Vec2::X),
@@ -474,14 +522,14 @@ impl Lab {
         let facing = near.map(|s| (ahead.dot(s.1), -ahead.perp_dot(s.1)));
         let most = facing.max_by(|a, b| a.0.total_cmp(&b.0));
         let Some((into, way)) = most.filter(|m| m.0 > 0.02) else {
-            self.round_by = 0.0;
+            self.me.round_by = 0.0;
             return 0.0;
         };
         // It goes on the way it began, or two rails would hold it in their corner.
-        if self.round_by == 0.0 {
-            self.round_by = way.signum();
+        if self.me.round_by == 0.0 {
+            self.me.round_by = way.signum();
         }
-        self.round_by * into.sqrt() * f.rail_turn.to_radians()
+        self.me.round_by * into.sqrt() * f.rail_turn.to_radians()
     }
 
     /// The round's clock, and its last seconds told one by one.
@@ -495,7 +543,7 @@ impl Lab {
         let tick = round.left.ceil() < before && round.left < 5.5;
         if ended {
             self.hear(Sound::End, 1.0);
-            self.messages.push("goal".into());
+            self.me.messages.push("goal".into());
         } else if tick && !self.round.as_ref().is_some_and(Round::over) {
             self.hear(Sound::Tick, 0.6);
         }
@@ -505,11 +553,11 @@ impl Lab {
     /// how far that reaches and how hard it throws what is loose.
     pub(crate) fn landing(&mut self, hull: &Pose) -> Option<Blast> {
         let f = &self.tuning.feel;
-        let up = b3::g(body_get_linear_velocity(&self.world, self.rig.hull)).z;
-        let ground = self.controller.ground();
+        let up = b3::g(body_get_linear_velocity(&self.world, self.me.rig.hull)).z;
+        let ground = self.me.controller.ground();
         let mut blast = None;
-        if self.slam.is_some_and(|at| self.time >= at) {
-            self.slam = None;
+        if self.me.slam.is_some_and(|at| self.time >= at) {
+            self.me.slam = None;
             let at = hull.apply(Vec3::new(2.0, 0.0, 0.0));
             blast = Some(Blast {
                 at: Vec3::new(at.x, at.y, ground + 0.3),
@@ -522,9 +570,9 @@ impl Lab {
         }
         // It has landed when something breaks its fall, be that the ground or the top of a pile. A
         // leg that brushes a crate on the way hardly slows it.
-        self.falling = self.falling.max(-up);
-        if -up < self.falling * f.stomp_broken {
-            if self.falling > f.stomp_from {
+        self.me.falling = self.me.falling.max(-up);
+        if -up < self.me.falling * f.stomp_broken {
+            if self.me.falling > f.stomp_from {
                 blast = Some(Blast {
                     at: Vec3::new(hull.at.x, hull.at.y, ground + 0.3),
                     radius: f.stomp_reach,
@@ -534,42 +582,50 @@ impl Lab {
                     bolts: f.stomp_reach,
                 });
             }
-            self.falling = 0.0;
+            self.me.falling = 0.0;
         }
         if let Some(b) = blast {
             self.effects.ring(b.at - Vec3::Z * 0.3, 1.2);
             self.shake = 1.0;
             self.hear(Sound::Slam, 1.0);
-            self.messages.push("hit:1.00".into());
+            self.me.messages.push("hit:1.00".into());
         }
         blast
     }
 
-    /// The spider's blows on what comes apart, and what came of them.
-    fn things(&mut self, hull: &Pose) {
-        let blasts = self.blows(hull);
+    /// Their blows on what comes apart, and on one another, and what came of them.
+    fn things(&mut self) {
+        let mut blows: Vec<(usize, Blast)> = Vec::new();
+        let (mut strikers, mut runners) = (Vec::new(), Vec::new());
+        self.each(|lab, k| {
+            let hull = lab.me.rig.hull_pose(&lab.world);
+            blows.extend(lab.blows(&hull).into_iter().map(|b| (k, b)));
+            let boots: [Vec3; 6] =
+                std::array::from_fn(|i| lab.me.rig.boot(&lab.world, &lab.tuning, i));
+            let was = lab.me.boots.replace(boots).unwrap_or(boots);
+            strikers.extend((0..6).map(|i| Striker {
+                at: boots[i],
+                velocity: (boots[i] - was[i]) / STEP,
+                radius: lab.tuning.leg.foot,
+            }));
+            let velocity = lab.me.velocity(&lab.world);
+            let radius = lab.tuning.body.radius;
+            strikers.push(Striker {
+                at: hull.at,
+                velocity,
+                radius,
+            });
+            runners.push(Runner {
+                at: hull.at,
+                radius,
+                velocity,
+            });
+        });
+        self.clash(&blows);
         let Some(ground) = self.room.ground else {
             return;
         };
-        let boots: [Vec3; 6] = std::array::from_fn(|i| self.rig.boot(&self.world, &self.tuning, i));
-        let was = self.boots.replace(boots).unwrap_or(boots);
-        let mut strikers: Vec<Striker> = (0..6)
-            .map(|i| Striker {
-                at: boots[i],
-                velocity: (boots[i] - was[i]) / STEP,
-                radius: self.tuning.leg.foot,
-            })
-            .collect();
-        strikers.push(Striker {
-            at: hull.at,
-            velocity: b3::g(body_get_linear_velocity(&self.world, self.rig.hull)),
-            radius: self.tuning.body.radius,
-        });
-        let runner = Runner {
-            at: hull.at,
-            radius: self.tuning.body.radius,
-            velocity: b3::g(body_get_linear_velocity(&self.world, self.rig.hull)),
-        };
+        let blasts: Vec<Blast> = blows.into_iter().map(|b| b.1).collect();
         let events = self.room.things.update(
             &mut self.world,
             ground,
@@ -578,7 +634,7 @@ impl Lab {
             self.room.floor,
             &strikers,
             &blasts,
-            runner,
+            &runners,
         );
         let points = self.tuning.round.clone();
         if blasts.iter().any(|b| b.swirl == 0.0) && !events.is_empty() {
@@ -590,7 +646,8 @@ impl Lab {
                 Event::Popped { .. } | Event::Struck { .. } | Event::Knocked { .. }
             )
         };
-        if events.iter().any(hit) {
+        // In a brawl only a rival counts (`clash`).
+        if self.brawl.is_none() && events.iter().any(hit) {
             self.combo_hit();
         }
         for event in events {
@@ -604,7 +661,7 @@ impl Lab {
                     self.hold(1.0);
                     self.hear(Sound::Bolt, 1.0);
                     self.count(points.bolt, at);
-                    self.messages.push("smash".into());
+                    self.me.messages.push("smash".into());
                 }
                 Event::Struck { at, speed } => {
                     let hard = (speed / self.tuning.moves.dash_speed).clamp(0.2, 1.0);
@@ -618,7 +675,7 @@ impl Lab {
                     self.run.smashed += 1;
                     self.effects.burst(at, 0xfffaf0, 4, 3.0);
                     self.shake = self.shake.max(if big { 0.35 } else { 0.2 });
-                    self.messages.push("smash".into());
+                    self.me.messages.push("smash".into());
                 }
                 Event::Burst { at, size, color } => {
                     self.effects.shatter(at, size, color);
@@ -639,7 +696,7 @@ impl Lab {
     /// The rollers: each comes at the spider while it is near, and pops when struck hard or
     /// when it falls off the course.
     fn rollers(&mut self) {
-        let hull = self.rig.hull_pose(&self.world);
+        let hull = self.me.rig.hull_pose(&self.world);
         let r = &self.tuning.rollers;
         let mut popped = Vec::new();
         for e in self.room.enemies.iter_mut().filter(|e| e.alive) {
@@ -669,36 +726,36 @@ impl Lab {
             self.shake = self.shake.max(0.7);
             self.hold(0.8);
             self.hear(Sound::Bolt, 0.8);
-            self.messages.push("smash".into());
+            self.me.messages.push("smash".into());
         }
     }
 
     /// Footfalls and blows to the hull, for the eye, the ear and the phone.
     fn notice_blows(&mut self, hull: &Pose) {
-        let standing = self.controller.standing();
-        let loads = self.controller.loads();
-        let weight = self.rig.mass * 9.8;
+        let standing = self.me.controller.standing();
+        let loads = self.me.controller.loads();
+        let weight = self.me.rig.mass * 9.8;
         for i in 0..6 {
-            if standing[i] && !self.stood[i] {
-                let boot = self.rig.boot(&self.world, &self.tuning, i);
+            if standing[i] && !self.me.stood[i] {
+                let boot = self.me.rig.boot(&self.world, &self.tuning, i);
                 let at = boot - Vec3::Z * self.tuning.leg.foot;
                 let load = (loads[i] / weight).clamp(0.0, 1.0);
                 self.effects.step(at, load);
                 self.hear(Sound::Step, 0.3 + 0.7 * load);
             }
         }
-        self.stood = standing;
+        self.me.stood = standing;
 
-        let v = b3::g(body_get_linear_velocity(&self.world, self.rig.hull));
-        let blow = (v - self.hull_velocity).length();
-        self.hull_velocity = v;
+        let v = b3::g(body_get_linear_velocity(&self.world, self.me.rig.hull));
+        let blow = (v - self.me.hull_velocity).length();
+        self.me.hull_velocity = v;
         let felt = self.tuning.feel.blow;
         if blow > felt {
             let strength = ((blow - felt) / felt).clamp(0.1, 1.0);
             self.shake = self.shake.max(strength * 0.6);
-            self.messages.push(format!("hit:{strength:.2}"));
+            self.me.messages.push(format!("hit:{strength:.2}"));
             if strength > 0.4 {
-                let ground = Vec3::new(hull.at.x, hull.at.y, self.controller.ground());
+                let ground = Vec3::new(hull.at.x, hull.at.y, self.me.controller.ground());
                 self.effects.ring(ground, strength);
             }
         }
@@ -735,7 +792,7 @@ impl Lab {
                 }
             }
         }
-        let going = b3::g(body_get_linear_velocity(&self.world, self.rig.hull));
+        let going = b3::g(body_get_linear_velocity(&self.world, self.me.rig.hull));
         let speed = going.truncate().length();
         for (at, body) in broken {
             self.run.smashed += 1;
@@ -749,7 +806,7 @@ impl Lab {
             }
             self.effects.burst(at, 0xfffaf0, 4, 3.0);
             self.shake = self.shake.max(0.25);
-            self.messages.push("smash".into());
+            self.me.messages.push("smash".into());
         }
         for (at, color) in burst {
             self.effects.smash(at, color);
@@ -767,7 +824,7 @@ impl Lab {
         if let (Some((goal, radius)), None) = (self.room.goal, self.run.finished) {
             if (hull.at - goal).truncate().length() < radius && hull.at.z > goal.z {
                 self.run.finished = Some(self.run.clock);
-                self.messages.push("goal".into());
+                self.me.messages.push("goal".into());
                 self.sounds.push((Sound::End, 1.0));
                 for k in 0..4 {
                     let color = [colors::GOAL, colors::CRATE, colors::ROLLER, 0xffffff][k];
@@ -784,20 +841,17 @@ impl Lab {
 
     /// The way the hull faces across the ground, radians from +x.
     pub fn heading(&self) -> f32 {
-        let f = self.rig.hull_pose(&self.world).turn * Vec3::X;
-        f.y.atan2(f.x)
+        self.me.heading(&self.world)
     }
 
     /// The hull's speed along its heading, metres a second.
     pub fn forward_speed(&self) -> f32 {
-        let hull = self.rig.hull_pose(&self.world);
-        let v = b3::g(body_get_linear_velocity(&self.world, self.rig.hull));
-        v.dot(hull.turn * Vec3::X)
+        self.me.forward_speed(&self.world)
     }
 
     /// The hull's velocity over the ground, metres a second.
     pub fn going(&self) -> Vec2 {
-        b3::g(body_get_linear_velocity(&self.world, self.rig.hull)).truncate()
+        self.me.going(&self.world)
     }
 
     pub fn time(&self) -> f32 {
@@ -806,12 +860,12 @@ impl Lab {
 
     /// How hard the thruster burns now, 0 to 1.
     pub fn burn(&self) -> f32 {
-        self.burn
+        self.me.burn
     }
 
     /// The last trick started and how many seconds ago.
     pub fn last_trick(&self) -> Option<(Trick, f32)> {
-        self.last_trick.map(|(t, at)| (t, self.time - at))
+        self.me.last_trick.map(|(t, at)| (t, self.time - at))
     }
 
     /// The last notice and how many seconds ago.
@@ -822,7 +876,7 @@ impl Lab {
     }
 
     pub fn sticks(&self) -> Sticks {
-        self.sticks
+        self.me.sticks
     }
 
     /// How hard the camera shakes now, 0 to 1.
@@ -838,6 +892,11 @@ impl Lab {
     /// What has happened since the last call, as the strings the phone is sent
     /// (`view::PadLink::send`).
     pub fn take_messages(&mut self) -> Vec<String> {
-        std::mem::take(&mut self.messages)
+        self.take_messages_of(0)
+    }
+
+    /// The same for critter `k`.
+    pub fn take_messages_of(&mut self, k: usize) -> Vec<String> {
+        self.turn(k, |lab| std::mem::take(&mut lab.me.messages))
     }
 }

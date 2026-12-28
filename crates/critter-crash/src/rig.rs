@@ -7,7 +7,8 @@
 //! starts on its feet. A joint's angle reads 0 with its leg straight out level, as in `ik`.
 
 use box3d_rust::body::{
-    body_apply_torque, body_get_contact_data, body_get_transform, destroy_body,
+    body_apply_torque, body_get_contact_data, body_get_transform, body_set_linear_velocity,
+    destroy_body,
 };
 use box3d_rust::joint::create_revolute_joint;
 use box3d_rust::joint::{
@@ -122,7 +123,7 @@ impl Rig {
             friction: t.body.friction,
             restitution: 0.0,
         };
-        b3::add_hull(world, hull, &points, hull_stuff, b3::SPIDER);
+        b3::add_hull(world, hull, &points, hull_stuff, b3::SPIDER | b3::HULL);
 
         let r = t.leg.thickness;
         let mut legs = Vec::new();
@@ -212,6 +213,14 @@ impl Rig {
             }
         }
         destroy_body(world, self.hull);
+    }
+
+    /// Sends the whole of it off at `velocity`, metres a second.
+    pub fn fling(&self, world: &mut World, velocity: Vec3) {
+        let links = self.legs.iter().flat_map(|l| l.links);
+        for body in std::iter::once(self.hull).chain(links) {
+            body_set_linear_velocity(world, body, b3::v(velocity));
+        }
     }
 
     pub fn hull_pose(&self, world: &World) -> Pose {

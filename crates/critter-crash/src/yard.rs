@@ -8,6 +8,7 @@
 //! and a brick wall. What is brought down stands again once the spider is somewhere else.
 
 use box3d_rust::world::World;
+use box3d_rust::BodyId;
 use glam::{Quat, Vec2, Vec3};
 
 use crate::b3::Stuff;
@@ -295,4 +296,18 @@ pub fn build(world: &mut World) -> Room {
         goal: None,
         floor: -8.0,
     }
+}
+
+/// What stands on the deck of a brawl that reaches `half` either way of its middle: walls to hide
+/// behind and crates to throw, clear of where the critters start.
+pub(crate) fn for_a_brawl(things: &mut Things, world: &mut World, ground: BodyId, half: [f32; 2]) {
+    let [up, across] = half;
+    let at = |x: f32, y: f32| Vec3::new(up * x, across * y, 0.0);
+    let mut add = |name, middle, reach, plan: fn(&mut Site)| {
+        things.add(world, ground, name, middle, reach, plan);
+    };
+    add("WALL", at(0.62, -0.55), 4.0, wall);
+    add("WALL", at(-0.62, 0.55), 4.0, wall);
+    add("CRATES", at(0.6, 0.55), 3.0, landing);
+    add("CRATES", at(-0.6, -0.55), 3.0, landing);
 }

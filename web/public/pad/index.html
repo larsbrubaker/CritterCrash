@@ -18,7 +18,9 @@
   either stick is off centre, once when both return to centre, and every 250 ms (a heartbeat)
   otherwise.
 
-  Game to phone, one short message per event: trick:NAME, hit:S (S 0 to 1), smash, goal.
+  Game to phone, one short message per event: trick:NAME, hit:S (S 0 to 1), smash, goal; in a
+  brawl you:NAME:#rrggbb (whose critter this phone steers, and its colour; you:: for none), out
+  and win.
   The phone buzzes a pattern for each (navigator.vibrate) and shows it: the trick's name large,
   a glow at the screen's edges. Where there is no vibration (iOS Safari) the glow is stronger.
 -->
@@ -122,7 +124,7 @@
     <li data-trick="THROW" title="Holding something, flick both forward and let go"><b>THROW</b>&#8593;&#8593; tap</li>
   </ul>
 </div>
-<div id="rotate"><div class="phone"></div><div>Turn your phone sideways</div><small>Spider Pad plays in landscape</small></div>
+<div id="rotate"><div class="phone"></div><div>Turn your phone sideways</div><small>This controller plays in landscape</small></div>
 <script>
 "use strict";
 (() => {
@@ -254,6 +256,28 @@
     shownName = "";
     glow(CYAN, 1, 1200);
   }
+  function onOut() {
+    buzz([200, 60, 90], 4);
+    showBig("KNOCKED OUT!", CORAL);
+    shownName = "";
+    glow(CORAL, 1, 900);
+    shake(16);
+  }
+  function onWin() {
+    buzz([70, 60, 70, 60, 220], 4);
+    showBig("YOU WIN!", CYAN);
+    shownName = "";
+    glow(CYAN, 1, 1200);
+  }
+  // Whose critter this is in a brawl: its name by the connection, and the screen's edge in its colour.
+  let mine = "";
+  function onYou(raw) {
+    const [name, color] = raw.split(":");
+    mine = /^#[0-9a-f]{6}$/i.test(color || "") ? name.slice(0, 24) : "";
+    document.body.style.boxShadow = mine ? `inset 0 0 0 6px ${color}` : "";
+    statusBox.style.borderColor = mine ? color : "";
+    showStatus();
+  }
   // One message from the game (or the relay).
   function onMessage(text) {
     if (typeof text !== "string") return;
@@ -264,6 +288,9 @@
     else if (kind === "hit") onHit(value);
     else if (kind === "smash") onSmash();
     else if (kind === "goal") onGoal();
+    else if (kind === "out") onOut();
+    else if (kind === "win") onWin();
+    else if (kind === "you") onYou(value);
   }
 
   // --- Sticks: each half owns one pointer id; x right and y up are positive ------------------
@@ -428,7 +455,7 @@
   let socket = null, retries = 0, retryTimer = 0, link = "connecting", hostHere = !viaRelay, overWhy = "";
   function showStatus() {
     const [kind, words] =
-      link === "open" ? (hostHere ? ["on", "connected"] : ["", "waiting for the game"])
+      link === "open" ? (hostHere ? ["on", mine || "connected"] : ["", "waiting for the game"])
       : link === "connecting" ? ["", "connecting"]
       : link === "over" ? ["off", overWhy]
       : link === "no room" ? ["off", "scan the code on the game's screen"]

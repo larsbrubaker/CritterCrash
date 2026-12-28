@@ -165,7 +165,7 @@ times faster than real time, so what it learns is what the game runs.
   held sideways as the way to play with two sticks (December 2026); upright still works.
 - Its distance grows with speed, and it shakes with blows and smashes (`feel.shake`).
 
-## 6. The yard and the course
+## 6. The yard, the brawl and the course
 
 The lab opens in the yard. GO TO, under STEER on a phone, or C on a keyboard, goes to the other
 place.
@@ -232,6 +232,31 @@ Crates and bricks count as smashed when knocked from their place, and burst a mo
 rubble never blocks the way. Dust under the feet, shards, sparks, speed lines and the camera's
 shake are in `effects.rs`, `look.rs` and `hud.rs`. The screen shows the clock, what was smashed
 and popped, the falls, the trick's name as it starts, and the run's result at the goal.
+
+### The brawl
+
+Two to four critters on a deck with no rail (`brawl.rs`, December 2026). First to five knock-outs
+wins, or whoever leads after two minutes; level then, the next one wins.
+
+- **A blow throws a critter and loosens its bolts**, and the looser they are the further the next one
+  throws it. Leg spins, shock waves, stomps, being run into at speed and thrown crates all count. For a
+  moment after a blow it reels: its legs hold it up and no more, and it cannot be hit again.
+- **Off the deck** is a point for whoever hit it last (within six seconds). It comes back with its
+  bolts tight, and flickers until it can be hit. Who walks off alone gives the point to a lone rival,
+  or loses one of their own among several.
+- **Alone**, the camera is behind the critter as elsewhere, an arrow points at the rival, and the
+  computer plays it (`rival.rs`): with the same two sticks, so it can do nothing a player cannot.
+- **Several on one screen** share a picture that does not turn, so the sticks point at the screen: a
+  critter goes and faces where they point, and a dash or a throw turns to the nearest rival by itself.
+- **Every phone that scans the code has its own critter** (`seats.rs`), four at the most, and shows
+  its name and colour. A second phone starts a brawl from anywhere. Whoever uses the keys is a player
+  too. A phone that is gone for five seconds leaves its critter to the computer, and has it back when
+  it returns.
+
+All its numbers are under `brawl` in `lab.json`; `cargo run --example brawl [critters] [matches]` has
+the computer play itself and says how long the knock-outs take and what a step costs (four critters:
+about 0.16 ms on a desktop). It is played on one screen for now. Playing across the internet needs
+the simulation to be saved, sent and run the same on every device, which is the next step.
 
 ## 7. What we decide after playing it
 

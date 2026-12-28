@@ -10,6 +10,7 @@ use gfg_scene::{srgb, Camera, Instance, Light, Scene, Shape};
 use glam::{Mat4, Quat, Vec3};
 
 use crate::bolts::Form;
+use crate::critter::Critter;
 use crate::lab::Lab;
 use crate::rig::Pose;
 use crate::room::{colors, Kind};
@@ -294,8 +295,20 @@ fn marks(lab: &Lab, out: &mut Vec<Instance>) {
     );
 }
 
-/// A gold arrowhead on the ground by the spider, pointing at the nearest thing still bolted.
+/// An arrow on the ground by the spider: gold, at the nearest thing still bolted; or in a brawl one
+/// player sees from their own seat, at the rival, in its colour.
 fn pointer(lab: &Lab, hull: Vec3, out: &mut Vec<Instance>) {
+    if lab.brawl.as_ref().is_some_and(|b| !b.over() && !b.shared) {
+        let at = |c: &Critter| c.rig.hull_pose(&lab.world).at;
+        let far = |c: &Critter| (at(c) - hull).truncate().length();
+        let rivals = lab.critters().skip(1).filter(|c| at(c).z > 0.0);
+        let nearest = rivals.min_by(|a, b| far(a).total_cmp(&far(b)));
+        if let Some(rival) = nearest.filter(|c| far(c) > 5.0) {
+            let coat = spider::COATS[rival.seat % spider::COATS.len()];
+            arrow(lab, hull, at(rival), coat, out);
+        }
+        return;
+    }
     if lab.round.as_ref().is_none_or(|r| r.over()) {
         return;
     }
@@ -303,14 +316,22 @@ fn pointer(lab: &Lab, hull: Vec3, out: &mut Vec<Instance>) {
     let things = lab.room.things.all.iter();
     let standing = things.filter(|t| !t.bolts.is_empty() && !t.is_down());
     let nearest = standing.min_by(|a, b| far(a.middle).total_cmp(&far(b.middle)));
-    let (Some(thing), Some(ground)) = (nearest, b3_ground(lab, hull)) else {
+    let Some(thing) = nearest else {
         return;
     };
     // Close by, the bolts themselves show the way.
     if far(thing.middle) < thing.reach + 2.0 {
         return;
     }
-    let way = (thing.middle - hull).truncate().normalize_or_zero();
+    arrow(lab, hull, thing.middle, colors::BOLT, out);
+}
+
+/// An arrow by `hull` that points at `to`.
+fn arrow(lab: &Lab, hull: Vec3, to: Vec3, color: u32, out: &mut Vec<Instance>) {
+    let Some(ground) = b3_ground(lab, hull) else {
+        return;
+    };
+    let way = (to - hull).truncate().normalize_or_zero();
     let out_to = 3.3 + 0.15 * (lab.time() * 5.0).sin();
     let heading = way.y.atan2(way.x);
     let tip = (hull.truncate() + way * out_to).extend(ground.z + 0.08);
@@ -322,7 +343,7 @@ fn pointer(lab: &Lab, hull: Vec3, out: &mut Vec<Instance>) {
             Instance::new(
                 Shape::Box,
                 placed(at, turn, Vec3::new(long, 0.22, 0.08)),
-                srgb(colors::BOLT),
+                srgb(color),
             )
             .glowing(0.7)
             .without_outline(),
@@ -331,8 +352,9 @@ fn pointer(lab: &Lab, hull: Vec3, out: &mut Vec<Instance>) {
 }
 
 /// While the shock wave charges, a ring of lights on the ground as far out as it will reach.
-fn charge(lab: &Lab, hull: Vec3, out: &mut Vec<Instance>) {
-    let Some(power) = lab.moves.charge(&lab.tuning) else {
+fn charge(lab: &Lab, c: &Critter, out: &mut Vec<Instance>) {
+    let hull = c.rig.hull_pose(&lab.world).at;
+    let Some(power) = c.moves.charge(&lab.tuning) else {
         return;
     };
     let Some(ground) = b3_ground(lab, hull) else {
@@ -364,9 +386,30 @@ fn charge(lab: &Lab, hull: Vec3, out: &mut Vec<Instance>) {
     }
 }
 
+/// One of the critters, what its moves show on the ground, and its shadow.
+fn critter(lab: &Lab, c: &Critter, out: &mut Vec<Instance>) {
+    charge(lab, c, out);
+    let at = c.rig.hull_pose(&lab.world).at;
+    if let Some(ground) = b3_ground(lab, at) {
+        // The shadow is smaller the higher it is off the ground. In a brawl it lies on a disc of the
+        // critter's own colour, which is how it is told from the others from far away.
+        let high = (at.z - ground.z - lab.tuning.body.height).max(0.0);
+        let radius = 1.7 / (1.0 + high * 0.5);
+        if lab.brawl.is_some() {
+            let coat = spider::COATS[c.seat % spider::COATS.len()];
+            out.push(disc(ground + Vec3::Z * 0.035, 2.1, coat).glowing(0.4));
+        }
+        out.push(disc(ground + Vec3::Z * 0.05, radius, SHADE));
+    }
+    // Back from a knock-out it flickers until it can be hit.
+    if !lab.is_safe(c) || lab.time() % 0.16 < 0.1 {
+        spider::draw(lab, c, out);
+    }
+}
+
 /// The camera for a picture `aspect` wide per unit high.
 pub fn camera(lab: &Lab, aspect: f32) -> Camera {
-    let hull = lab.rig.hull_pose(&lab.world);
+    let hull = lab.me.rig.hull_pose(&lab.world);
     let mut camera = lab.follow.camera(&lab.tuning.camera, hull.at, aspect);
     // A blow shakes the picture: a quick wobble of where the camera stands.
     let shake = lab.shake() * lab.tuning.feel.shake;
@@ -380,7 +423,7 @@ pub fn camera(lab: &Lab, aspect: f32) -> Camera {
 
 /// The scene for a picture `aspect` wide per unit high.
 pub fn scene(lab: &Lab, aspect: f32) -> Scene {
-    let hull = lab.rig.hull_pose(&lab.world);
+    let hull = lab.me.rig.hull_pose(&lab.world);
     let camera = camera(lab, aspect);
     let mut instances = Vec::new();
     clouds(lab, &mut instances);
@@ -389,16 +432,11 @@ pub fn scene(lab: &Lab, aspect: f32) -> Scene {
     things(lab, &mut instances);
     marks(lab, &mut instances);
     pointer(lab, hull.at, &mut instances);
-    charge(lab, hull.at, &mut instances);
     rollers(lab, &mut instances);
 
-    // The spider's shadow: smaller the higher it is off the ground.
-    if let Some(ground) = b3_ground(lab, hull.at) {
-        let high = (hull.at.z - ground.z - lab.tuning.body.height).max(0.0);
-        let radius = 1.7 / (1.0 + high * 0.5);
-        instances.push(disc(ground + Vec3::Z * 0.035, radius, SHADE));
+    for c in lab.critters() {
+        critter(lab, c, &mut instances);
     }
-    spider::draw(lab, &mut instances);
     lab.effects.draw(&mut instances);
 
     Scene {

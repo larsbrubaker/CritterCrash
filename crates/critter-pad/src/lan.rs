@@ -5,7 +5,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::server::{self, Shared};
 use crate::{message, QrCode, CONNECTED_WITHIN};
@@ -20,7 +20,7 @@ pub struct PadState {
     /// A page is connected and has sent within [`CONNECTED_WITHIN`]. When false, both sticks
     /// read zero.
     pub connected: bool,
-    /// Time since the driving page last sent; `Duration::MAX` when no page is connected.
+    /// Time since the newest page last sent; `Duration::MAX` when no page is connected.
     pub since_last: Duration,
 }
 
@@ -87,15 +87,25 @@ impl PadServer {
         })
     }
 
-    /// The latest sticks. When no page is connected (or it has been silent longer than
+    /// Every page that has sent within [`CONNECTED_WITHIN`]: its number and its sticks, the newest
+    /// page last.
+    pub fn pads(&self) -> Vec<(u64, message::Sticks)> {
+        let shared = server::lock(&self.shared);
+        let fresh = |at: Instant| at.elapsed() <= CONNECTED_WITHIN;
+        let there = shared.pages.iter().filter(|p| p.heard.is_some_and(fresh));
+        there.map(|p| (p.id, p.sticks)).collect()
+    }
+
+    /// The newest page's sticks. When no page is connected (or it has been silent longer than
     /// [`CONNECTED_WITHIN`]), `connected` is false and the sticks read zero.
     pub fn state(&self) -> PadState {
         let shared = server::lock(&self.shared);
-        let since_last = shared.last_message.map(|at| at.elapsed());
-        match since_last {
-            Some(since) if since <= CONNECTED_WITHIN => PadState {
-                left: shared.left,
-                right: shared.right,
+        let newest = shared.pages.last();
+        let since_last = newest.and_then(|p| p.heard).map(|at| at.elapsed());
+        match (newest, since_last) {
+            (Some(page), Some(since)) if since <= CONNECTED_WITHIN => PadState {
+                left: page.sticks.0,
+                right: page.sticks.1,
                 connected: true,
                 since_last: since,
             },
@@ -110,7 +120,7 @@ impl PadServer {
 
     /// How many controller pages have a WebSocket open now.
     pub fn pages(&self) -> usize {
-        server::lock(&self.shared).pages()
+        server::lock(&self.shared).pages.len()
     }
 
     /// Tells every open controller page that something happened in the game (see `message`:
@@ -119,8 +129,13 @@ impl PadServer {
     /// ([`message::is_sendable_event`]) is dropped, as is one for a page that has stopped
     /// reading.
     pub fn send(&self, event: &str) {
+        self.send_to(None, event);
+    }
+
+    /// The same for one page (`pads`), or every one.
+    pub fn send_to(&self, page: Option<u64>, event: &str) {
         if message::is_sendable_event(event) {
-            server::lock(&self.shared).queue_event(event);
+            server::lock(&self.shared).queue_event(page, event);
         }
     }
 }

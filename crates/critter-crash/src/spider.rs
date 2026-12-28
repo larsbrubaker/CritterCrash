@@ -1,26 +1,29 @@
 //! The spider as it is drawn (Docs/PROTO_PHYSICS.md, "Our spider"): a hex nut with a face.
 //!
-//! - The hull: a white hexagonal prism on a coral trim band and a dark belly, a pale deck on
+//! - The hull: a white hexagonal prism on a trim band in its own colour (`COATS`) and a dark belly, a pale deck on
 //!   top, an engine dome at the back between two raked fins, a thruster on the rear face that
 //!   burns brighter and longer the faster it runs (and longest in a dash's burn), and an aerial that leans back with speed.
 //! - The face, on a dark visor on the deck's front where the play camera sees it: two cyan eyes
 //!   whose shape is its mood (`Mood`), and that blink.
-//! - Six legs: a coral shoulder, a dark coxa, a white femur and tibia with a coral knee, and a
-//!   round coral boot with a dark ankle.
+//! - Six legs: a coloured shoulder, a dark coxa, a white femur and tibia with a coloured knee,
+//!   and a round coloured boot with a dark ankle.
 
 use gfg_scene::{srgb, Instance, Shape};
 use glam::{Quat, Vec3};
 
+use crate::critter::Critter;
 use crate::lab::Lab;
 use crate::look::placed;
 use crate::moves::Trick;
 
 const WHITE: u32 = 0xfbfcff;
 const DECK: u32 = 0xdfe6f5;
-const CORAL: u32 = 0xff6b6b;
 const DARK: u32 = 0x2b2f3a;
 const VISOR: u32 = 0x141a2c;
 const CYAN: u32 = 0x38e8ff;
+/// Each critter's own colour, by its seat: coral, blue, gold and violet, which stay apart for most
+/// who cannot tell red from green, and none of which is the ground's.
+pub const COATS: [u32; 4] = [0xff6b6b, 0x2f6bff, 0xffb01f, 0x9a4dff];
 
 /// What the eyes say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,22 +43,30 @@ pub enum Mood {
 }
 
 /// The spider's mood now.
-pub fn mood(lab: &Lab) -> Mood {
-    let feet = lab.controller.feet_down().iter().filter(|d| **d).count();
+pub fn mood(lab: &Lab, c: &Critter) -> Mood {
+    let feet = c.controller.feet_down().iter().filter(|d| **d).count();
     if lab.run.finished.is_some() {
         return Mood::Happy;
     }
-    if lab.shake() > 0.35 {
+    let struck = match lab.brawl {
+        Some(_) => c.is_reeling(lab.time()),
+        None => lab.shake() > 0.35,
+    };
+    if struck {
         return Mood::Ouch;
     }
-    match lab.last_trick() {
+    let won = lab.brawl.as_ref().and_then(|b| b.winner);
+    if won == Some(c.seat) {
+        return Mood::Happy;
+    }
+    match c.last_trick.map(|(trick, at)| (trick, lab.time() - at)) {
         Some((Trick::Slam, ago)) if ago < 1.2 => return Mood::Happy,
         Some((Trick::Rear | Trick::Dash, ago)) if ago < 0.6 => return Mood::Fierce,
         _ => {}
     }
     if feet == 0 {
         Mood::Wide
-    } else if lab.going().length() > lab.tuning.drive.walk_speed * 1.1 {
+    } else if c.going(&lab.world).length() > lab.tuning.drive.walk_speed * 1.1 {
         Mood::Fierce
     } else if lab.time() % 3.4 < 0.12 {
         Mood::Blink
@@ -71,10 +82,11 @@ fn lit(model: glam::Mat4) -> Instance {
         .without_outline()
 }
 
-/// Adds the spider to the scene's instances.
-pub fn draw(lab: &Lab, out: &mut Vec<Instance>) {
+/// Adds one of the critters to the scene's instances.
+pub fn draw(lab: &Lab, c: &Critter, out: &mut Vec<Instance>) {
     let t = &lab.tuning;
-    let hull = lab.rig.hull_pose(&lab.world);
+    let coat = COATS[c.seat % COATS.len()];
+    let hull = c.rig.hull_pose(&lab.world);
     let (r, th) = (t.body.radius, t.body.thickness);
     let on_hull = |local: Vec3, size: Vec3| placed(hull.apply(local), hull.turn, size);
     let turned =
@@ -87,7 +99,7 @@ pub fn draw(lab: &Lab, out: &mut Vec<Instance>) {
         )
     };
     out.push(hex(0.0, 2.0 * r, th, WHITE));
-    out.push(hex(-th * 0.42, 2.12 * r, th * 0.22, CORAL));
+    out.push(hex(-th * 0.42, 2.12 * r, th * 0.22, coat));
     out.push(hex(-th * 0.68, 1.5 * r, th * 0.3, DARK));
     out.push(hex(th * 0.56, 1.45 * r, th * 0.16, DECK));
 
@@ -119,14 +131,14 @@ pub fn draw(lab: &Lab, out: &mut Vec<Instance>) {
                 lean,
                 Vec3::new(0.22 * r, 0.09, 0.2),
             ),
-            srgb(CORAL),
+            srgb(coat),
         ));
     }
 
     // The thruster: brighter and longer with speed.
     let face = r * 3f32.sqrt() / 2.0;
-    let run = (lab.forward_speed() / t.moves.gear_speed).clamp(0.0, 1.0);
-    let burn = run.max(lab.burn() * 1.6);
+    let run = (c.forward_speed(&lab.world) / t.moves.gear_speed).clamp(0.0, 1.0);
+    let burn = run.max(c.burn * 1.6);
     out.push(
         Instance::new(
             Shape::Box,
@@ -171,7 +183,7 @@ pub fn draw(lab: &Lab, out: &mut Vec<Instance>) {
         Instance::new(
             Shape::Sphere,
             on_hull(root + lean * Vec3::Z * 0.92, Vec3::splat(0.16)),
-            srgb(CORAL),
+            srgb(coat),
         )
         .glowing(0.8),
     );
@@ -205,9 +217,13 @@ pub fn draw(lab: &Lab, out: &mut Vec<Instance>) {
     };
     for side in [-1.0f32, 1.0] {
         let y = side * 0.25 * r;
-        match mood(lab) {
+        match mood(lab, c) {
             Mood::Calm | Mood::Wide => {
-                let d = if mood(lab) == Mood::Wide { 0.34 } else { 0.25 } * r;
+                let d = if mood(lab, c) == Mood::Wide {
+                    0.34
+                } else {
+                    0.25
+                } * r;
                 out.push(
                     Instance::new(
                         Shape::Cylinder,
@@ -241,17 +257,17 @@ pub fn draw(lab: &Lab, out: &mut Vec<Instance>) {
                     Vec3::new(eye_x - 0.13 * r, side * 0.43 * r, z),
                     Vec3::new(0.07 * r, 0.1 * r, 0.02),
                 ),
-                srgb(CORAL),
+                srgb(coat),
             )
             .glowing(0.6)
             .without_outline(),
         );
     }
 
-    legs(lab, out);
+    legs(lab, c, coat, out);
 }
 
-fn legs(lab: &Lab, out: &mut Vec<Instance>) {
+fn legs(lab: &Lab, c: &Critter, coat: u32, out: &mut Vec<Instance>) {
     let t = &lab.tuning;
     let lengths = [t.leg.coxa, t.leg.femur, t.leg.tibia];
     let thick = [2.8, 2.5, 1.9].map(|k| k * t.leg.thickness);
@@ -264,7 +280,7 @@ fn legs(lab: &Lab, out: &mut Vec<Instance>) {
             srgb(color),
         )
     };
-    for links in lab.rig.link_poses(&lab.world) {
+    for links in c.rig.link_poses(&lab.world) {
         for (k, p) in links.iter().enumerate() {
             let len = lengths[k];
             out.push(Instance::new(
@@ -277,9 +293,9 @@ fn legs(lab: &Lab, out: &mut Vec<Instance>) {
                 srgb(colors[k]),
             ));
         }
-        out.push(ball(links[0].at, thick[0] * 1.7, CORAL));
+        out.push(ball(links[0].at, thick[0] * 1.7, coat));
         out.push(ball(links[1].at, thick[1] * 1.35, DARK));
-        out.push(ball(links[2].at, thick[2] * 1.9, CORAL));
+        out.push(ball(links[2].at, thick[2] * 1.9, coat));
         let tibia = &links[2];
         let boot = tibia.apply(Vec3::X * t.leg.tibia);
         out.push(Instance::new(
@@ -291,6 +307,6 @@ fn legs(lab: &Lab, out: &mut Vec<Instance>) {
             ),
             srgb(DARK),
         ));
-        out.push(ball(boot, 2.2 * t.leg.foot, CORAL));
+        out.push(ball(boot, 2.2 * t.leg.foot, coat));
     }
 }

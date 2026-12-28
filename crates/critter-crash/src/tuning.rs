@@ -20,6 +20,7 @@ pub struct Tuning {
     pub feel: FeelTuning,
     pub bolts: BoltTuning,
     pub round: RoundTuning,
+    pub brawl: BrawlTuning,
     pub fight: FightTuning,
     pub grip: GripTuning,
     pub combos: Vec<ComboTuning>,
@@ -369,6 +370,51 @@ pub struct RoundTuning {
     pub most: u32,
     /// The scores for a bronze, a silver and a gold nut.
     pub medals: [u32; 3],
+}
+
+/// A brawl (`brawl`). How far a blow throws a critter grows with how loose its bolts are, from 0
+/// (all tight) up.
+#[derive(Clone, Debug, Deserialize)]
+pub struct BrawlTuning {
+    /// The match: how long, and the knock-outs that win it before that.
+    pub seconds: f32,
+    pub win: i32,
+    /// The deck: how far it reaches either way of its middle, up the screen and across it, metres.
+    pub half: [f32; 2],
+    /// A blow throws a rival at its own speed times `blow` times (`least` and how loose it is), and
+    /// upward by `lift` of what it does to other things.
+    pub blow: f32,
+    pub least: f32,
+    pub lift: f32,
+    /// How much looser a blow of 10 metres a second makes it, and the loosest it gets.
+    pub hurt: f32,
+    pub most: f32,
+    /// Running into a rival faster than this is a blow too, and what share of that speed it is.
+    pub ram_from: f32,
+    pub ram: f32,
+    /// What share of its speed something thrown hits with.
+    pub thrown: f32,
+    /// How long a blow leaves a critter reeling, all tight and as loose as it gets, seconds, and how
+    /// hard its legs push meanwhile.
+    pub reel: [f32; 2],
+    pub reel_push: f32,
+    /// How long before it can be hit again, and after coming back, seconds.
+    pub again: f32,
+    pub safe: f32,
+    /// How long after a blow a fall still counts as its doing, seconds.
+    pub credit: f32,
+    /// The picture all share: how far back it stands, and more for each metre between them.
+    pub camera_near: f32,
+    pub camera_wide: f32,
+    pub camera_far: f32,
+    pub camera_follow: f32,
+    /// How far back it stands behind a player who is alone.
+    pub solo_near: f32,
+    /// The computer's critter: the seconds it waits between attacks, how near the edge it goes,
+    /// metres, and how close it comes to hit.
+    pub bot_rest: [f32; 2],
+    pub bot_edge: f32,
+    pub bot_near: f32,
 }
 
 /// What counts as an event worth showing and buzzing.

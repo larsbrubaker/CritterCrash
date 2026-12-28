@@ -434,7 +434,7 @@ impl Things {
         floor: f32,
         strikers: &[Striker],
         blasts: &[Blast],
-        runner: Runner,
+        runners: &[Runner],
     ) -> Vec<Event> {
         let mut events = Vec::new();
         // What was thrown strikes like anyone else, and lands with a blow of its own.
@@ -446,13 +446,15 @@ impl Things {
             for blast in blasts {
                 thing.blow(world, t, blast, &mut events);
             }
-            thing.move_parts(world, t, (now, dt), floor, runner, &mut events);
+            thing.move_parts(world, t, (now, dt), floor, runners, &mut events);
             let cleared = thing.parts.iter().all(|p| p.gone || !p.moving);
             if cleared && thing.cleared.is_none() {
                 thing.cleared = Some(now);
             }
-            let away = (runner.at - thing.middle).truncate().length() - runner.radius;
-            if thing.cleared.is_some_and(|at| now - at > t.back_after) && away > thing.reach {
+            let clear =
+                |r: &Runner| (r.at - thing.middle).truncate().length() - r.radius > thing.reach;
+            let away = runners.iter().all(clear);
+            if thing.cleared.is_some_and(|at| now - at > t.back_after) && away {
                 for p in thing.parts.iter().filter(|p| !p.gone) {
                     destroy_body(world, p.body);
                 }
@@ -554,12 +556,9 @@ impl Thing {
         t: &BoltTuning,
         (now, dt): (f32, f32),
         floor: f32,
-        runner: Runner,
+        runners: &[Runner],
         events: &mut Vec<Event>,
     ) {
-        let reach = runner.radius + t.touch;
-        // Up and down count too: what is met in a jump is hit like anything else.
-        let speed = runner.velocity.length();
         let over = self.down.is_some_and(|at| now - at > t.linger);
         for i in 0..self.parts.len() {
             let part = self.parts[i];
@@ -577,6 +576,14 @@ impl Thing {
                 self.cut(world, |l| l.bolt.is_none() && (l.a == Some(i) || l.b == i));
             }
             let size = part.size;
+            // Of several runners, the one it is nearest to is the one that meets it.
+            let far = |r: &&Runner| off(world, &part, r.at);
+            let Some(&runner) = runners.iter().min_by(|a, b| far(a).total_cmp(&far(b))) else {
+                continue;
+            };
+            let reach = runner.radius + t.touch;
+            // Up and down count too: what is met in a jump is hit like anything else.
+            let speed = runner.velocity.length();
             // Run into: thrown, or gone through.
             let ahead = runner.velocity.dot(at - runner.at) > 0.0;
             if speed > t.kick_from

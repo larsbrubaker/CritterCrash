@@ -8,7 +8,7 @@ bolts. The first critter is a six-legged one, a loose hex nut with a face. It is
 shared Great Friends Games engine (GFG-Engine) and plays at
 **[greatfriendsgames.com/critter-crash](https://greatfriendsgames.com/critter-crash)**.
 
-Status: **an early test that plays.** There is a yard to wreck against the clock and one short
+Status: **an early test that plays.** There is a yard to wreck against the clock, a brawl for up to four on one screen (their phones are the controllers) and one short
 course, and one critter. Fighting other players, and more critters, are planned:
 [Docs/design/index.html](Docs/design/index.html).
 
@@ -47,7 +47,7 @@ the same.
 | Doc | What's in it |
 |---|---|
 | [Docs/design/index.html](Docs/design/index.html) | The plan: the game, its look, controls, levels, worlds, milestones |
-| [Docs/PROTO_PHYSICS.md](Docs/PROTO_PHYSICS.md) | How the walking works, the controls, the yard and the course |
+| [Docs/PROTO_PHYSICS.md](Docs/PROTO_PHYSICS.md) | How the walking works, the controls, the yard, the brawl and the course |
 | [Docs/ENGINE.md](Docs/ENGINE.md) | The shared engine for all our games: what goes in it, how we split it out of XRPG |
 | [Docs/PLATFORM.md](Docs/PLATFORM.md) | What Critter Crash uses of the Great Friends Games platform |
 
