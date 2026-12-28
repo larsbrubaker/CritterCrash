@@ -9,7 +9,7 @@ shared Great Friends Games engine (GFG-Engine) and plays at
 **[greatfriendsgames.com/critter-crash](https://greatfriendsgames.com/critter-crash)**.
 
 Status: **an early test that plays.** There is a yard to wreck against the clock, a brawl for up to four on one screen (their phones are the controllers) and one short
-course, and one critter. Fighting other players, and more critters, are planned:
+course, and one critter. Brawls across the internet, and more critters, are planned:
 [Docs/design/index.html](Docs/design/index.html).
 
 It was called ObliterHex until December 2026. The first ObliterHex, a tank that fought swarms and
