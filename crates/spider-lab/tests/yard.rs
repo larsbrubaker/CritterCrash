@@ -9,6 +9,7 @@ use spider_lab::bolts::{Event, Runner, Striker};
 use spider_lab::lab::STEP;
 use spider_lab::rig::Pose;
 use spider_lab::room::Room;
+use spider_lab::round::Round;
 use spider_lab::{yard, Lab, Place, Sticks, Tuning};
 
 /// The yard with nobody in it.
@@ -39,6 +40,7 @@ impl Empty {
         let nobody = Runner {
             at: Vec3::new(0.0, 0.0, 200.0),
             radius: 0.9,
+            velocity: Vec3::ZERO,
         };
         let ground = self.room.ground.expect("the yard has ground");
         self.room.things.update(
@@ -212,4 +214,73 @@ fn the_same_sticks_wreck_the_same_yard() {
     let (a, b) = (wreck(), wreck());
     assert!(a.0.smashed > 5, "it went through the crates: {:?}", a.0);
     assert_eq!(a, b);
+}
+
+/// Whatever is done with the sticks on foot, the rail keeps it in the yard.
+#[test]
+fn the_rail_keeps_the_spider_in() {
+    for lean in [0.55f32, 0.75, 0.9, 1.0] {
+        let mut lab = Lab::at(Tuning::embedded(), Place::Yard);
+        let sticks = Sticks {
+            left: Vec2::Y * lean,
+            right: Vec2::Y,
+        };
+        let mut quick = 0;
+        let steps = (20.0 / STEP) as usize;
+        for _ in 0..steps {
+            lab.step(sticks);
+            quick += usize::from(lab.forward_speed() > 2.0);
+        }
+        assert_eq!(lab.run.falls, 0, "leaning {lean}");
+        // Nor does it grind to a stop there.
+        let share = quick as f32 / steps as f32;
+        println!("leaning {lean}: at speed {share:.2} of the time");
+        assert!(lean < 0.8 || share > 0.7, "leaning {lean}: {share}");
+    }
+}
+
+/// Coming down from a jump beside a pile throws it about, and that is worth points.
+#[test]
+fn a_jump_lands_with_a_stomp() {
+    let mut lab = Lab::at(Tuning::embedded(), Place::Yard);
+    let walk = Sticks {
+        left: Vec2::Y * 0.8,
+        right: Vec2::Y * 0.8,
+    };
+    while lab.rig.hull_pose(&lab.world).at.x < 5.6 {
+        lab.step(walk);
+    }
+    for _ in 0..(0.4 / STEP) as usize {
+        lab.step(Sticks::default());
+    }
+    let before = lab.run.smashed;
+    let apart = Sticks {
+        left: -Vec2::X,
+        right: Vec2::X,
+    };
+    for k in 0..(2.0 / STEP) as usize {
+        let pull = (k as f32 * STEP) < 0.1;
+        lab.step(if pull { apart } else { Sticks::default() });
+    }
+    let smashed = lab.run.smashed - before;
+    assert!(smashed >= 3, "it throws what it lands beside: {smashed}");
+    assert!(lab.round.expect("the yard has a round").score > 0);
+}
+
+#[test]
+fn a_chain_is_worth_more_and_nothing_counts_after_time() {
+    let t = Tuning::embedded().round;
+    let mut round = Round::new(&t);
+    for _ in 0..t.chain_step {
+        round.count(10, Vec3::ZERO, &t);
+    }
+    assert_eq!(round.score, 10 * t.chain_step, "the first few count once");
+    round.count(10, Vec3::ZERO, &t);
+    assert_eq!(round.score, 10 * t.chain_step + 20, "then twice");
+    round.step(t.chain_time + 0.01, true);
+    assert_eq!(round.times(&t), 1, "a chain left alone ends");
+    assert!(round.step(t.seconds, true), "the time is up");
+    let score = round.score;
+    round.count(10, Vec3::ZERO, &t);
+    assert_eq!(round.score, score);
 }

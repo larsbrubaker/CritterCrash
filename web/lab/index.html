@@ -24,6 +24,10 @@
     position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none;
     color: #38e8ff; font: 600 16px system-ui, sans-serif; letter-spacing: 0.08em;
   }
+  #status.ready {
+    pointer-events: auto; background: rgba(10, 14, 31, 0.55); color: #ffc23d; font-size: 30px;
+    padding-top: 40vh;
+  }
 </style>
 </head>
 <body>
@@ -31,11 +35,30 @@
 <div id="status">SPIDER LAB</div>
 <script type="module">
   import init from './pkg/spider_lab_web.js';
+  import { hear } from './sound.js';
+  // The game calls this for everything there is to hear.
+  globalThis.labHear = hear;
+  // A phone's screen has up to three dots to a pixel each way. Two look as sharp in the hand, and are
+  // half as many to draw.
+  if (matchMedia('(pointer: coarse)').matches && devicePixelRatio > 2) {
+    Object.defineProperty(window, 'devicePixelRatio', { get: () => 2, configurable: true });
+  }
   const status = document.getElementById('status');
   try {
     await init();
-    status.remove();
-    document.getElementById('game').focus();
+    const play = () => {
+      status.remove();
+      document.getElementById('game').focus();
+    };
+    // A browser lets a page make sound once a finger has come off the screen, and thumbs that go
+    // down on the sticks stay there: so a phone is asked for one tap first.
+    if (matchMedia('(pointer: coarse)').matches) {
+      status.textContent = 'TAP TO PLAY';
+      status.className = 'ready';
+      status.addEventListener('click', play, { once: true });
+    } else {
+      play();
+    }
   } catch (error) {
     status.textContent = 'The lab could not start: ' + error;
   }

@@ -13,7 +13,10 @@
 //! | Slam | snapped forward while rearing (or just after) |
 //! | Jump | snapped apart and let go within a window |
 //! | Hunker | held together |
-//! | Spin | one snapped forward and the other back |
+//!
+//! Turning is not a trick: however fast the sticks go apart it is one smooth curve from the
+//! gentlest turn to the fastest (`turn_for`), eased at `turn_accel`. A snap that span it round was
+//! tried, and could not be told from wanting to turn.
 //!
 //! One hand (`steer::Hand`) asks for less and gets it more simply (`Moves::answer`): it says
 //! which way to go and the spider turns to face it as it goes, a flick is the dash (a pounce), a
@@ -24,7 +27,7 @@ use glam::Vec2;
 use crate::controller::{Arms, Command};
 use crate::ik::wrap;
 use crate::steer::Hand;
-use crate::tuning::Tuning;
+use crate::tuning::{DriveTuning, Tuning};
 
 /// The two sticks, each -1..1: x right, y forward.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -61,7 +64,6 @@ pub enum Trick {
     Slam,
     Jump,
     Hunker,
-    Spin,
 }
 
 impl Trick {
@@ -73,7 +75,6 @@ impl Trick {
             Trick::Slam => "SLAM",
             Trick::Jump => "JUMP",
             Trick::Hunker => "HUNKER",
-            Trick::Spin => "SPIN",
         }
     }
 }
@@ -107,17 +108,16 @@ pub struct Moves {
     gear: f32,
     forward: Edge,
     back: Edge,
-    turn_right: Edge,
-    turn_left: Edge,
     apart: Edge,
     /// When both last snapped forward (for the dash's double tap).
     last_forward_snap: Option<f32>,
     /// When the sticks went apart, while they stay apart.
     apart_since: Option<f32>,
-    /// The trick running and when it ends; when it started; a spin's direction.
+    /// The turn asked for now, radians a second counter-clockwise.
+    turning: f32,
+    /// The trick running and when it ends; when it started.
     active: Option<(Trick, f32)>,
     began: f32,
-    spin_sign: f32,
     /// Whether the last step was hunkering, so a held hunker is named once.
     hunkering: bool,
     /// When rearing last ended (a slam may follow within a window).
@@ -174,8 +174,6 @@ impl Moves {
 
         let fwd = self.forward.snap(s.left.y.min(s.right.y), now, t);
         let back = self.back.snap((-s.left.y).min(-s.right.y), now, t);
-        let right = self.turn_right.snap(s.left.y.min(-s.right.y), now, t);
-        let left = self.turn_left.snap((-s.left.y).min(s.right.y), now, t);
         let spread = s.spread();
         let apart_snap = self.apart.snap(spread, now, t);
         let rearing = matches!(self.active, Some((Trick::Rear, _)));
@@ -192,9 +190,6 @@ impl Moves {
             self.last_forward_snap = Some(now);
         } else if back && speed > d.walk_speed * 0.6 {
             begin(self, Trick::Slide, m.slide_time);
-        } else if right || left {
-            self.spin_sign = if right { -1.0 } else { 1.0 };
-            begin(self, Trick::Spin, m.spin_time);
         }
 
         // Apart: a quick pull and release jumps; held, it rears up.
@@ -229,9 +224,11 @@ impl Moves {
 
         // The plain walk, then the trick on top.
         let top = self.top_speed(t);
+        let most = d.turn_accel.to_radians() * dt;
+        self.turning += (turn_for(s.turn(), d) - self.turning).clamp(-most, most);
         let mut c = Command {
             velocity: Vec2::new(s.drive() * top, -s.crab() * d.crab_speed),
-            yaw_rate: -s.turn() * d.turn_rate.to_radians(),
+            yaw_rate: self.turning,
             ..Command::default()
         };
         self.perform(&mut c, t);
@@ -387,15 +384,16 @@ impl Moves {
                     c.strength = m.boost;
                     c.velocity *= 0.4;
                 }
-                Trick::Spin => {
-                    c.yaw_rate = self.spin_sign * m.spin_rate.to_radians();
-                    c.velocity = Vec2::ZERO;
-                    c.strength = m.boost;
-                    c.push = m.boost;
-                }
             }
         }
     }
+}
+
+/// The turn the sticks' difference `by` asks for (-1 to 1, right positive), radians a second
+/// counter-clockwise.
+fn turn_for(by: f32, d: &DriveTuning) -> f32 {
+    let size = ((by.abs() - d.turn_dead) / (1.0 - d.turn_dead)).clamp(0.0, 1.0);
+    -by.signum() * size.powf(d.turn_curve) * d.turn_rate.to_radians()
 }
 
 /// A way on the screen as a way over the ground, the camera looking along the course (+x).

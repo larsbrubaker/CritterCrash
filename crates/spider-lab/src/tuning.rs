@@ -19,6 +19,7 @@ pub struct Tuning {
     pub rollers: RollerTuning,
     pub feel: FeelTuning,
     pub bolts: BoltTuning,
+    pub round: RoundTuning,
     pub camera: CameraTuning,
     pub hand: HandTuning,
 }
@@ -102,8 +103,15 @@ pub struct GaitTuning {
 pub struct DriveTuning {
     /// Full sticks, metres a second.
     pub walk_speed: f32,
-    /// Full turn, degrees a second.
+    /// Full turn, degrees a second, and how fast the turn asked for may change, degrees a second
+    /// each second.
     pub turn_rate: f32,
+    pub turn_accel: f32,
+    /// How the sticks' difference becomes a turn: the first part of it that asks for nothing, and
+    /// the power the rest is raised to (over 1, the first half of the travel turns gently and
+    /// the last half fast).
+    pub turn_dead: f32,
+    pub turn_curve: f32,
     pub crab_speed: f32,
     /// How fast speed changes, metres a second each second.
     pub accel: f32,
@@ -132,10 +140,10 @@ pub struct BalanceTuning {
     pub learn_rate: f32,
     /// How fast the turn is steered toward the sticks', per second.
     pub turn_rate: f32,
-    /// Going straight: once it turns slower than `rest_turn` (radians a second) it keeps its
-    /// heading, pulled back at `heading_rate` per second squared.
-    pub rest_turn: f32,
+    /// How hard it is pulled to the heading it should have, per second squared, and the furthest
+    /// that may run ahead of the one it has, radians.
     pub heading_rate: f32,
+    pub most_ahead: f32,
     /// The spider's resistance to tipping and to turning, kilogram square metres.
     pub inertia: [f32; 2],
     /// The most the legs lift with, times the spider's weight.
@@ -174,6 +182,8 @@ pub struct BalanceTuning {
 pub struct AssistTuning {
     /// The share of what the spider needs that the hand gives: 0 (the legs do everything) to 1.
     pub level: f32,
+    /// Its share of the turn, at any level but 0.
+    pub turn: f32,
     /// Feet on something before it helps.
     pub min_feet: usize,
 }
@@ -213,9 +223,6 @@ pub struct MoveTuning {
     pub jump_push: f32,
     pub jump_time: f32,
     pub hunker_drop: f32,
-    /// Spin: degrees a second, for how long.
-    pub spin_rate: f32,
-    pub spin_time: f32,
     /// Motors' strength while a trick needs it, times their usual torque.
     pub boost: f32,
 }
@@ -260,6 +267,34 @@ pub struct BoltTuning {
     /// When a thing comes down, time runs at `slow` of its usual rate for `slow_time` seconds.
     pub slow: f32,
     pub slow_time: f32,
+    /// A runner that comes at a loose part at `kick_from` metres a second or more throws it, at
+    /// `kick` times its own speed; at `crush` or more a part no longer than `crush_size` metres
+    /// breaks there and then.
+    pub kick_from: f32,
+    pub kick: f32,
+    pub crush: f32,
+    pub crush_size: f32,
+    /// The heaviest part that is thrown at the full speed, kilograms: twice as heavy goes half
+    /// as fast.
+    pub light: f32,
+}
+
+/// A round in the yard (`round`).
+#[derive(Clone, Debug, Deserialize)]
+pub struct RoundTuning {
+    pub seconds: f32,
+    /// Points for a piece knocked, a big piece, a bolt out, and a thing brought down.
+    pub piece: u32,
+    pub big: u32,
+    pub bolt: u32,
+    pub down: u32,
+    /// A chain lasts this long after the last thing that counted, seconds; every `chain_step`
+    /// of them the points are worth one time more, up to `most` times.
+    pub chain_time: f32,
+    pub chain_step: u32,
+    pub most: u32,
+    /// The scores for a bronze, a silver and a gold nut.
+    pub medals: [u32; 3],
 }
 
 /// What counts as an event worth showing and buzzing.
@@ -274,6 +309,26 @@ pub struct FeelTuning {
     pub trample: f32,
     /// How long after it is knocked a breakable bursts and is gone, seconds.
     pub burst_after: f32,
+    /// The world stops for a moment when something is hit hard, seconds, and not again until
+    /// `stop_apart` seconds later.
+    pub stop: f32,
+    pub stop_apart: f32,
+    /// How far a blow shakes the camera, metres at the most, and how fast that dies away (per
+    /// second).
+    pub shake: f32,
+    pub shake_ease: f32,
+    /// A slam lands this long after it starts, seconds. It throws loose things this fast.
+    pub slam_lands: f32,
+    pub slam_throw: f32,
+    /// Coming down faster than `stomp_from` metres a second is a stomp: how far it reaches and
+    /// how fast it throws loose things.
+    pub stomp_from: f32,
+    pub stomp_reach: f32,
+    pub stomp_throw: f32,
+    /// A rail this near ahead turns the spider along itself, metres, and how fast at the most,
+    /// degrees a second.
+    pub rail_near: f32,
+    pub rail_turn: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]

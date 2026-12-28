@@ -104,13 +104,6 @@ fn main() {
                 0.0
             })
         });
-        scene("spin", a, 2.0, |t| {
-            let on = if (0.5..0.9).contains(&t) { 1.0 } else { 0.0 };
-            Sticks {
-                left: Vec2::new(0.0, on),
-                right: Vec2::new(0.0, -on),
-            }
-        });
         scene("run then slide", a, 5.0, |t| {
             both(if t < 3.0 {
                 1.0

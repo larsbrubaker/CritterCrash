@@ -50,7 +50,7 @@ pub fn mood(lab: &Lab) -> Mood {
     }
     match lab.last_trick() {
         Some((Trick::Slam, ago)) if ago < 1.2 => return Mood::Happy,
-        Some((Trick::Rear | Trick::Dash | Trick::Spin, ago)) if ago < 0.6 => return Mood::Fierce,
+        Some((Trick::Rear | Trick::Dash, ago)) if ago < 0.6 => return Mood::Fierce,
         _ => {}
     }
     if feet == 0 {

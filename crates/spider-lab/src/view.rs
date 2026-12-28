@@ -17,6 +17,7 @@
 //! | Space | both sticks apart (tap: jump, hold: rear up) |
 //! | R | start again |
 //! | C | the yard, or the course |
+//! | M | sound off or on |
 //! | [ / ] | balance assist down / up |
 
 use std::cell::RefCell;
@@ -77,7 +78,20 @@ pub struct LabState {
     level: Level,
     /// The widget's size, from its last paint.
     pub(crate) size: Vec2,
+    /// Plays a sound by its name (`lab::Sound::name`), this loud, 0 to 1.
+    pub hear: Option<Hear>,
+    pub(crate) quiet: bool,
+    /// The best score of a round so far, whether the last round made it, and who keeps it for
+    /// the next time.
+    pub best: u32,
+    pub(crate) best_now: bool,
+    pub keep_best: Option<Box<dyn FnMut(u32)>>,
+    /// Whether the round that is over has been looked at for that.
+    counted: bool,
 }
+
+/// Plays a sound: its name, and how loud.
+pub type Hear = Box<dyn FnMut(&str, f32)>;
 
 pub type SharedLab = Rc<RefCell<LabState>>;
 
@@ -98,17 +112,38 @@ impl LabState {
             fingers: Fingers::default(),
             level: Level::default(),
             size: Vec2::new(1280.0, 720.0),
+            hear: None,
+            quiet: false,
+            best: 0,
+            best_now: false,
+            keep_best: None,
+            counted: false,
         }))
     }
 
     /// A thumb stick's reach, pixels: how far a thumb moves for a full push.
     pub fn reach(&self) -> f32 {
-        (self.size.min_element() * 0.13).max(36.0)
+        (self.size.min_element() * 0.17).max(44.0)
     }
 
     /// Whether this is played by touch: a phone or a tablet, or a screen that has been touched.
     pub fn touching(&self) -> bool {
         agg_gui::input_profile::is_mobile_touch() || agg_gui::touch_state::touch_seen_this_session()
+    }
+
+    /// The button that starts the next round, while the last one's result shows: its corner and
+    /// its size, y up.
+    pub(crate) fn go_again(&self) -> Option<(Vec2, Vec2)> {
+        let over = self.lab.round.as_ref().is_some_and(|r| r.over());
+        let size = Vec2::new(190.0, 50.0);
+        let low = Vec2::new((self.size.x - size.x) / 2.0, self.size.y / 2.0 - 108.0);
+        over.then_some((low, size))
+    }
+
+    /// Starts the place again.
+    fn again(&mut self) {
+        self.lab.reset();
+        self.level = Level::default();
     }
 
     /// Whether one hand steers now: on a touch screen, unless it is set to two sticks or a phone
@@ -155,7 +190,18 @@ impl LabState {
                 || s.fingers.has(id)
         };
         for &(id, at) in &all {
-            if known(self, id) || at.y < self.size.y - 2.0 * CORNER {
+            if known(self, id) {
+                continue;
+            }
+            if let Some((low, size)) = self.go_again() {
+                let within = at - low;
+                if within.cmpge(Vec2::ZERO).all() && within.cmple(size).all() {
+                    self.again();
+                    self.spare.push(id);
+                    continue;
+                }
+            }
+            if at.y < self.size.y - 2.0 * CORNER {
                 continue;
             }
             if at.y < self.size.y - CORNER {
@@ -167,8 +213,10 @@ impl LabState {
                 continue;
             }
             if at.x < CORNER {
-                self.lab.reset();
-                self.level = Level::default();
+                self.again();
+                self.spare.push(id);
+            } else if at.x < 2.0 * CORNER {
+                self.quiet = !self.quiet;
                 self.spare.push(id);
             } else if at.x > self.size.x - CORNER {
                 self.steer_by(self.steering.next());
@@ -271,6 +319,26 @@ impl LabState {
         s
     }
 
+    /// Keeps the score of a round that has just ended, if it is the best.
+    fn look_at_score(&mut self) {
+        let over = self.lab.round.as_ref().filter(|r| r.over());
+        let Some(score) = over.map(|r| r.score) else {
+            self.counted = false;
+            return;
+        };
+        if self.counted {
+            return;
+        }
+        self.counted = true;
+        self.best_now = score > self.best;
+        if self.best_now {
+            self.best = score;
+            if let Some(keep) = &mut self.keep_best {
+                keep(score);
+            }
+        }
+    }
+
     /// Runs the lab on by a frame of `dt` seconds, and tells the phone what happened.
     pub fn advance(&mut self, dt: f32) {
         let mut s = self.key_sticks();
@@ -298,6 +366,12 @@ impl LabState {
         } else {
             self.lab.advance(dt, s);
         }
+        for (sound, loud) in self.lab.take_sounds() {
+            if let Some(hear) = self.hear.as_mut().filter(|_| !self.quiet) {
+                hear(sound.name(), loud);
+            }
+        }
+        self.look_at_score();
         let messages = self.lab.take_messages();
         if let Some(pad) = &mut self.pad {
             for m in &messages {
@@ -377,7 +451,8 @@ impl Widget for LabView {
         match event {
             Event::KeyDown { key, .. } => {
                 match key {
-                    Key::Char('r') | Key::Char('R') => s.lab.reset(),
+                    Key::Char('r') | Key::Char('R') => s.again(),
+                    Key::Char('m') | Key::Char('M') => s.quiet = !s.quiet,
                     Key::Char('c') | Key::Char('C') => s.go_on(),
                     Key::Char('[') => {
                         s.lab.controller.assist = (s.lab.controller.assist - 0.1).max(0.0)

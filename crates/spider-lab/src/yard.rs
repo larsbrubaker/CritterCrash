@@ -1,5 +1,5 @@
-//! The yard: one open island of things that come apart (`bolts`), and no goal. It is there to
-//! answer one question: is it fun to knock things down for ten minutes with nothing to win?
+//! The yard: one open island of things that come apart (`bolts`), with a rail round it, for a round
+//! against the clock (`round`). It first had neither: Lars found it dull with nothing to win.
 //!
 //! The spider starts in the middle facing +x. Round it: a pyramid of crates straight ahead; a tower
 //! that leans away on two bolts, with crates where it will land; logs held on a ramp by a bolted
@@ -8,7 +8,7 @@
 //! and a brick wall. What is brought down stands again once the spider is somewhere else.
 
 use box3d_rust::world::World;
-use glam::{Quat, Vec3};
+use glam::{Quat, Vec2, Vec3};
 
 use crate::b3::Stuff;
 use crate::bolts::{Form, Make, Site, Things};
@@ -270,6 +270,7 @@ fn wall(s: &mut Site) {
 pub fn build(world: &mut World) -> Room {
     let mut b = Builder::new(world);
     let ground = b.ground(-21.0, 25.0, 36.0, 0.0);
+    b.rail(-21.0, 25.0, 36.0);
     let props = b.finish();
     let mut things = Things::default();
     let at = |x: f32, y: f32| Vec3::new(x, y, 0.0);
@@ -288,6 +289,7 @@ pub fn build(world: &mut World) -> Room {
         props,
         things,
         ground: Some(ground),
+        pen: Some((Vec2::new(-20.5, -17.5), Vec2::new(24.5, 17.5))),
         enemies: Vec::new(),
         checkpoints: vec![Vec3::ZERO],
         goal: None,

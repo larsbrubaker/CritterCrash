@@ -2,26 +2,30 @@
 //! spider's brain (`Controller`), the trick reader (`Moves`), the camera, and the run: the clock
 //! from the first push of a stick to the goal, the checkpoint a fallen spider comes back to,
 //! what it has smashed and popped. `advance` runs it for a frame of any length in fixed physics
-//! steps of 1/120 s, so the same sticks give the same walk on any machine's frame rate. `reset` starts the course again.
+//! steps of
+//! 1/120 s, so the same sticks give the same walk on any machine's frame rate. `reset` starts the
+//! course again.
 //!
-//! What happens on a step is told two ways: to the eye (`effects`, the camera's `shake`) and to
-//! the phone (`take_messages`: the strings `view::PadLink::send` carries, for it to buzz).
+//! What happens on a step is told three ways: to the eye (`effects`, the camera's `shake`, a moment's
+//! stop when something is hit hard), to the ear (`take_sounds`) and to the phone (`take_messages`:
+//! the strings `view::PadLink::send` carries, for it to buzz).
 
 use box3d_rust::body::{
     body_apply_force_to_center, body_get_linear_velocity, body_get_mass, destroy_body,
 };
 use box3d_rust::types::default_world_def;
 use box3d_rust::world::World;
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 
 use crate::b3;
-use crate::bolts::{Blast, Event, Runner, Striker};
+use crate::bolts::{throw, Blast, Event, Runner, Striker};
 use crate::camera::Follow;
 use crate::controller::Controller;
 use crate::effects::Effects;
 use crate::moves::{Moves, Sticks, Trick};
 use crate::rig::{Pose, Rig};
 use crate::room::{colors, Kind, Room};
+use crate::round::Round;
 use crate::steer::Hand;
 use crate::tuning::Tuning;
 use crate::yard;
@@ -53,7 +57,7 @@ impl From<Hand> for Input {
 /// Where the spider is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Place {
-    /// Things to knock down, and no goal (`yard`).
+    /// Things to knock down (`yard`), for points against the clock (`round`).
     #[default]
     Yard,
     /// The course, from the start to the goal (`room`).
@@ -87,6 +91,49 @@ impl Place {
         }
     }
 }
+
+/// What there is to hear.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound {
+    /// A boot coming down.
+    Step,
+    /// Something run into.
+    Hit,
+    /// Something breaking.
+    Crack,
+    /// A bolt knocked out.
+    Bolt,
+    /// The spider coming down on the ground: a slam, or from a jump.
+    Slam,
+    /// A whole thing coming down.
+    Down,
+    Dash,
+    Jump,
+    /// The last seconds, one by one, and the end.
+    Tick,
+    End,
+}
+
+impl Sound {
+    /// Its name, for whoever plays it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Sound::Step => "step",
+            Sound::Hit => "hit",
+            Sound::Crack => "crack",
+            Sound::Bolt => "bolt",
+            Sound::Slam => "slam",
+            Sound::Down => "down",
+            Sound::Dash => "dash",
+            Sound::Jump => "jump",
+            Sound::Tick => "tick",
+            Sound::End => "end",
+        }
+    }
+}
+
+/// The most sounds kept for whoever plays them.
+const MOST_SOUNDS: usize = 48;
 
 /// How the run stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -138,6 +185,18 @@ pub struct Lab {
     boots: Option<[Vec3; 6]>,
     /// Seconds of slow time left, after something big came down.
     slow: f32,
+    /// Seconds the world still stands still, and seconds before it may again.
+    stop: f32,
+    stop_again: f32,
+    /// When the slam that has started lands.
+    slam: Option<f32>,
+    /// Which way a rail is turning it, 1 counter-clockwise or -1, while one is.
+    round_by: f32,
+    /// How fast it is coming down, off its feet, metres a second.
+    falling: f32,
+    /// The round, in the yard.
+    pub round: Option<Round>,
+    sounds: Vec<(Sound, f32)>,
 }
 
 /// A fresh world: z up.
@@ -165,6 +224,7 @@ impl Lab {
         let rig = Rig::build(&mut world, &tuning, Vec3::ZERO, 0.0);
         let controller = Controller::new(&tuning, &world, &rig);
         let follow = Follow::new(&tuning.camera, 0.0);
+        let round = (place == Place::Yard).then(|| Round::new(&tuning.round));
         Lab {
             tuning,
             world,
@@ -188,6 +248,13 @@ impl Lab {
             place,
             boots: None,
             slow: 0.0,
+            stop: 0.0,
+            stop_again: 0.0,
+            slam: None,
+            round_by: 0.0,
+            falling: 0.0,
+            round,
+            sounds: Vec::new(),
         }
     }
 
@@ -227,6 +294,28 @@ impl Lab {
         self.hull_velocity = Vec3::ZERO;
         self.stood = [false; 6];
         self.boots = None;
+        self.slam = None;
+        self.falling = 0.0;
+    }
+
+    fn hear(&mut self, sound: Sound, loud: f32) {
+        if self.sounds.len() < MOST_SOUNDS {
+            self.sounds.push((sound, loud.clamp(0.0, 1.0)));
+        }
+    }
+
+    /// Stops the world for a moment, `strength` 0 to 1, unless it has only just stopped.
+    fn hold(&mut self, strength: f32) {
+        if self.stop_again <= 0.0 {
+            self.stop = self.tuning.feel.stop * strength.clamp(0.0, 1.0);
+            self.stop_again = self.tuning.feel.stop_apart;
+        }
+    }
+
+    fn count(&mut self, points: u32, at: Vec3) {
+        if let Some(round) = &mut self.round {
+            round.count(points, at, &self.tuning.round);
+        }
     }
 
     /// Runs the lab on by `dt` seconds steered by `input`.
@@ -237,6 +326,11 @@ impl Lab {
             Input::Hand(_) => Sticks::default(),
         };
         let dt = dt.clamp(0.0, 0.25);
+        self.shake *= (-self.tuning.feel.shake_ease * dt).exp();
+        self.stop_again -= dt;
+        let stopped = self.stop.min(dt);
+        self.stop -= stopped;
+        let dt = dt - stopped;
         let pace = if self.slow > 0.0 {
             self.tuning.bolts.slow
         } else {
@@ -250,7 +344,6 @@ impl Lab {
             self.step(input);
         }
         self.effects.update(dt);
-        self.shake *= (-6.0 * dt).exp();
     }
 
     /// One physics step.
@@ -266,16 +359,23 @@ impl Lab {
             self.run.clock += STEP;
         }
         let speed = self.forward_speed();
-        let (cmd, started) = match input {
+        let (mut cmd, started) = match input {
             Input::Sticks(s) => self.moves.read(s, STEP, speed, &self.tuning),
             Input::Hand(h) => {
                 let yaw = self.heading();
                 self.moves.answer(h, STEP, yaw, speed, &self.tuning)
             }
         };
+        cmd.yaw_rate += self.glance(cmd.velocity.x);
         if let Some(t) = started {
             self.last_trick = Some((t, self.time));
             self.messages.push(format!("trick:{}", t.name()));
+            match t {
+                Trick::Dash => self.hear(Sound::Dash, 0.8),
+                Trick::Jump => self.hear(Sound::Jump, 0.7),
+                Trick::Slam => self.slam = Some(self.time + self.tuning.feel.slam_lands),
+                _ => {}
+            }
         }
         self.burn = (cmd.thrust / self.tuning.moves.dash_thrust.max(1e-3)).clamp(0.0, 1.0);
         self.controller
@@ -292,13 +392,100 @@ impl Lab {
         };
         self.follow
             .update(&self.tuning.camera, STEP, yaw, self.forward_speed());
-        self.notice_blows(&hull, started);
+        self.notice_blows(&hull);
         self.notice_course(&hull);
-        self.things(&hull, started);
+        self.things(&hull);
+        self.run_round();
+    }
+
+    /// The turn a rail close ahead gives a spider going forward at `speed`, so that it runs along the
+    /// rail and does not grind against it: radians a second.
+    fn glance(&mut self, speed: f32) -> f32 {
+        let f = &self.tuning.feel;
+        let Some((low, high)) = self.room.pen.filter(|_| speed > 0.5) else {
+            self.round_by = 0.0;
+            return 0.0;
+        };
+        let at = self.rig.hull_pose(&self.world).at.truncate();
+        let ahead = Vec2::from_angle(self.heading());
+        let sides = [
+            (high.x - at.x, Vec2::X),
+            (at.x - low.x, -Vec2::X),
+            (high.y - at.y, Vec2::Y),
+            (at.y - low.y, -Vec2::Y),
+        ];
+        // How squarely it faces the rail it faces most, of those close by, and the shorter way round.
+        let near = sides.iter().filter(|s| s.0 < f.rail_near);
+        let facing = near.map(|s| (ahead.dot(s.1), -ahead.perp_dot(s.1)));
+        let most = facing.max_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((into, way)) = most.filter(|m| m.0 > 0.02) else {
+            self.round_by = 0.0;
+            return 0.0;
+        };
+        // It goes on the way it began, or two rails would hold it in their corner.
+        if self.round_by == 0.0 {
+            self.round_by = way.signum();
+        }
+        self.round_by * into.sqrt() * f.rail_turn.to_radians()
+    }
+
+    /// The round's clock, and its last seconds told one by one.
+    fn run_round(&mut self) {
+        let started = self.run.started;
+        let Some(round) = &mut self.round else {
+            return;
+        };
+        let before = round.left.ceil();
+        let ended = round.step(STEP, started);
+        let tick = round.left.ceil() < before && round.left < 5.5;
+        if ended {
+            self.hear(Sound::End, 1.0);
+            self.messages.push("goal".into());
+        } else if tick && !self.round.as_ref().is_some_and(Round::over) {
+            self.hear(Sound::Tick, 0.6);
+        }
+    }
+
+    /// Whether the spider came down on the ground this step, by a slam or from the air: where,
+    /// how far that reaches and how hard it throws what is loose.
+    fn landing(&mut self, hull: &Pose) -> Option<Blast> {
+        let f = &self.tuning.feel;
+        let up = b3::g(body_get_linear_velocity(&self.world, self.rig.hull)).z;
+        let ground = self.controller.ground();
+        let mut blast = None;
+        if self.slam.is_some_and(|at| self.time >= at) {
+            self.slam = None;
+            let at = hull.apply(Vec3::new(2.0, 0.0, 0.0));
+            blast = Some(Blast {
+                at: Vec3::new(at.x, at.y, ground + 0.3),
+                radius: self.tuning.bolts.slam_reach,
+                throw: f.slam_throw,
+            });
+        }
+        if !self.controller.feet_down().contains(&true) {
+            self.falling = self.falling.max(-up);
+        } else {
+            if self.falling > f.stomp_from {
+                blast = Some(Blast {
+                    at: Vec3::new(hull.at.x, hull.at.y, ground + 0.3),
+                    radius: f.stomp_reach,
+                    throw: f.stomp_throw,
+                });
+            }
+            self.falling = 0.0;
+        }
+        if let Some(b) = blast {
+            self.effects.ring(b.at - Vec3::Z * 0.3, 1.2);
+            self.shake = 1.0;
+            self.hear(Sound::Slam, 1.0);
+            self.messages.push("hit:1.00".into());
+        }
+        blast
     }
 
     /// The spider's blows on what comes apart, and what came of them.
-    fn things(&mut self, hull: &Pose, started: Option<Trick>) {
+    fn things(&mut self, hull: &Pose) {
+        let blast = self.landing(hull);
         let Some(ground) = self.room.ground else {
             return;
         };
@@ -316,13 +503,10 @@ impl Lab {
             velocity: b3::g(body_get_linear_velocity(&self.world, self.rig.hull)),
             radius: self.tuning.body.radius,
         });
-        let blast = (started == Some(Trick::Slam)).then(|| Blast {
-            at: hull.apply(Vec3::new(1.6, 0.0, 0.0)),
-            radius: self.tuning.bolts.slam_reach,
-        });
         let runner = Runner {
             at: hull.at,
             radius: self.tuning.body.radius,
+            velocity: b3::g(body_get_linear_velocity(&self.world, self.rig.hull)),
         };
         let events = self.room.things.update(
             &mut self.world,
@@ -334,23 +518,44 @@ impl Lab {
             blast,
             runner,
         );
+        let points = self.tuning.round.clone();
+        if blast.is_some() && !events.is_empty() {
+            self.hold(1.0);
+        }
         for event in events {
             match event {
                 Event::Popped { at, out } => {
                     self.run.bolts += 1;
                     let size = 2.0 * self.tuning.bolts.radius;
                     self.effects.bolt(at, out, size, colors::BOLT);
-                    self.shake = self.shake.max(0.5);
+                    self.effects.flash(at, 0.6);
+                    self.shake = self.shake.max(0.7);
+                    self.hold(1.0);
+                    self.hear(Sound::Bolt, 1.0);
+                    self.count(points.bolt, at);
                     self.messages.push("smash".into());
                 }
+                Event::Struck { at, speed } => {
+                    let hard = (speed / self.tuning.moves.dash_speed).clamp(0.2, 1.0);
+                    self.effects.flash(at, hard * 0.5);
+                    self.shake = self.shake.max(hard * 0.8);
+                    self.hold(hard);
+                    self.hear(Sound::Hit, hard);
+                }
                 Event::Knocked { at, big } => {
+                    self.count(if big { points.big } else { points.piece }, at);
                     self.run.smashed += 1;
                     self.effects.burst(at, 0xfffaf0, 4, 3.0);
                     self.shake = self.shake.max(if big { 0.35 } else { 0.2 });
                     self.messages.push("smash".into());
                 }
-                Event::Burst { at, size, color } => self.effects.shatter(at, size, color),
-                Event::Down { name, .. } => {
+                Event::Burst { at, size, color } => {
+                    self.effects.shatter(at, size, color);
+                    self.hear(Sound::Crack, (size.max_element() * 0.6).clamp(0.4, 1.0));
+                }
+                Event::Down { name, at } => {
+                    self.count(points.down, at + Vec3::Z * 2.0);
+                    self.hear(Sound::Down, 1.0);
                     self.run.downed += 1;
                     self.notice = Some((format!("{name} DOWN!"), self.time));
                     self.slow = self.tuning.bolts.slow_time;
@@ -390,13 +595,15 @@ impl Lab {
         for at in popped {
             self.run.popped += 1;
             self.effects.burst(at, colors::ROLLER, 26, 6.0);
-            self.shake = self.shake.max(0.5);
+            self.shake = self.shake.max(0.7);
+            self.hold(0.8);
+            self.hear(Sound::Bolt, 0.8);
             self.messages.push("smash".into());
         }
     }
 
-    /// Footfalls, blows to the hull and a slam's landing, for the eye and the phone.
-    fn notice_blows(&mut self, hull: &Pose, started: Option<Trick>) {
+    /// Footfalls and blows to the hull, for the eye, the ear and the phone.
+    fn notice_blows(&mut self, hull: &Pose) {
         let standing = self.controller.standing();
         let loads = self.controller.loads();
         let weight = self.rig.mass * 9.8;
@@ -404,7 +611,9 @@ impl Lab {
             if standing[i] && !self.stood[i] {
                 let boot = self.rig.boot(&self.world, &self.tuning, i);
                 let at = boot - Vec3::Z * self.tuning.leg.foot;
-                self.effects.step(at, (loads[i] / weight).clamp(0.0, 1.0));
+                let load = (loads[i] / weight).clamp(0.0, 1.0);
+                self.effects.step(at, load);
+                self.hear(Sound::Step, 0.3 + 0.7 * load);
             }
         }
         self.stood = standing;
@@ -421,12 +630,6 @@ impl Lab {
                 let ground = Vec3::new(hull.at.x, hull.at.y, self.controller.ground());
                 self.effects.ring(ground, strength);
             }
-        }
-        if started == Some(Trick::Slam) {
-            let ahead = hull.apply(Vec3::new(2.2, 0.0, 0.0));
-            let ground = Vec3::new(ahead.x, ahead.y, self.controller.ground());
-            self.effects.ring(ground, 0.8);
-            self.shake = self.shake.max(0.7);
         }
     }
 
@@ -448,7 +651,7 @@ impl Lab {
                     let moved = (at - p.home).length() > feel.knocked && from_hull < 6.0;
                     if moved || from_hull < feel.trample {
                         p.knocked = Some(now);
-                        broken.push((at, p.color));
+                        broken.push((at, p.body));
                     }
                 }
                 // A moment to fly, then it bursts and is gone.
@@ -461,14 +664,25 @@ impl Lab {
                 }
             }
         }
-        for (at, _) in broken {
+        let going = b3::g(body_get_linear_velocity(&self.world, self.rig.hull));
+        let speed = going.truncate().length();
+        for (at, body) in broken {
             self.run.smashed += 1;
+            if speed > self.tuning.bolts.kick_from {
+                let way = going / speed + (at - hull.at).normalize_or_zero();
+                let (kick, light) = (self.tuning.bolts.kick, self.tuning.bolts.light);
+                throw(&mut self.world, body, way, speed * kick, light);
+                let hard = (speed / self.tuning.moves.dash_speed).clamp(0.2, 1.0);
+                self.hold(hard);
+                self.hear(Sound::Hit, hard);
+            }
             self.effects.burst(at, 0xfffaf0, 4, 3.0);
             self.shake = self.shake.max(0.25);
             self.messages.push("smash".into());
         }
         for (at, color) in burst {
             self.effects.smash(at, color);
+            self.hear(Sound::Crack, 0.6);
         }
 
         for (i, cp) in self.room.checkpoints.iter().enumerate() {
@@ -483,6 +697,7 @@ impl Lab {
             if (hull.at - goal).truncate().length() < radius && hull.at.z > goal.z {
                 self.run.finished = Some(self.run.clock);
                 self.messages.push("goal".into());
+                self.sounds.push((Sound::End, 1.0));
                 for k in 0..4 {
                     let color = [colors::GOAL, colors::CRATE, colors::ROLLER, 0xffffff][k];
                     self.effects.burst(goal + Vec3::Z * 1.5, color, 24, 8.0);
@@ -513,12 +728,12 @@ impl Lab {
         self.time
     }
 
-    /// The last trick started and how many seconds ago.
     /// How hard the thruster burns now, 0 to 1.
     pub fn burn(&self) -> f32 {
         self.burn
     }
 
+    /// The last trick started and how many seconds ago.
     pub fn last_trick(&self) -> Option<(Trick, f32)> {
         self.last_trick.map(|(t, at)| (t, self.time - at))
     }
@@ -537,6 +752,11 @@ impl Lab {
     /// How hard the camera shakes now, 0 to 1.
     pub fn shake(&self) -> f32 {
         self.shake
+    }
+
+    /// What there has been to hear since the last call, and how loud, 0 to 1.
+    pub fn take_sounds(&mut self) -> Vec<(Sound, f32)> {
+        std::mem::take(&mut self.sounds)
     }
 
     /// What has happened since the last call, as the strings the phone is sent

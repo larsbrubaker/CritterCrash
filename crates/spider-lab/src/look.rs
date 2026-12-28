@@ -6,7 +6,7 @@
 //! Nothing here casts a shadow, so the spider and the rollers each get a dark blob on the
 //! ground under them, which also shows how high a jump is.
 
-use gfg_scene::{srgb, Instance, Light, Scene, Shape};
+use gfg_scene::{srgb, Camera, Instance, Light, Scene, Shape};
 use glam::{Mat4, Quat, Vec3};
 
 use crate::bolts::Form;
@@ -294,23 +294,67 @@ fn marks(lab: &Lab, out: &mut Vec<Instance>) {
     );
 }
 
-/// The scene for a picture `aspect` wide per unit high.
-pub fn scene(lab: &Lab, aspect: f32) -> Scene {
+/// A gold arrowhead on the ground by the spider, pointing at the nearest thing still bolted.
+fn pointer(lab: &Lab, hull: Vec3, out: &mut Vec<Instance>) {
+    if lab.round.as_ref().is_none_or(|r| r.over()) {
+        return;
+    }
+    let far = |at: Vec3| (at - hull).truncate().length();
+    let things = lab.room.things.all.iter();
+    let standing = things.filter(|t| !t.bolts.is_empty() && !t.is_down());
+    let nearest = standing.min_by(|a, b| far(a.middle).total_cmp(&far(b.middle)));
+    let (Some(thing), Some(ground)) = (nearest, b3_ground(lab, hull)) else {
+        return;
+    };
+    // Close by, the bolts themselves show the way.
+    if far(thing.middle) < thing.reach + 2.0 {
+        return;
+    }
+    let way = (thing.middle - hull).truncate().normalize_or_zero();
+    let out_to = 3.3 + 0.15 * (lab.time() * 5.0).sin();
+    let heading = way.y.atan2(way.x);
+    let tip = (hull.truncate() + way * out_to).extend(ground.z + 0.08);
+    // The shaft, then the head's two sides, each from the tip back.
+    for (turn, long) in [(0.0, 1.1f32), (0.65, 0.75), (-0.65, 0.75)] {
+        let turn = Quat::from_rotation_z(heading + turn);
+        let at = tip - turn * Vec3::X * (long / 2.0);
+        out.push(
+            Instance::new(
+                Shape::Box,
+                placed(at, turn, Vec3::new(long, 0.22, 0.08)),
+                srgb(colors::BOLT),
+            )
+            .glowing(0.7)
+            .without_outline(),
+        );
+    }
+}
+
+/// The camera for a picture `aspect` wide per unit high.
+pub fn camera(lab: &Lab, aspect: f32) -> Camera {
     let hull = lab.rig.hull_pose(&lab.world);
     let mut camera = lab.follow.camera(&lab.tuning.camera, hull.at, aspect);
     // A blow shakes the picture: a quick wobble of where the camera stands.
-    let shake = lab.shake() * 0.35;
-    let t = lab.time();
+    let shake = lab.shake() * lab.tuning.feel.shake;
+    // It goes on shaking while the world is stopped, so it is timed by its own fading too.
+    let t = lab.time() + lab.shake();
     let wobble = Vec3::new((t * 71.0).sin(), (t * 93.0).cos(), (t * 57.0).sin()) * shake;
     camera.eye += wobble;
     camera.target += wobble * 0.5;
+    camera
+}
 
+/// The scene for a picture `aspect` wide per unit high.
+pub fn scene(lab: &Lab, aspect: f32) -> Scene {
+    let hull = lab.rig.hull_pose(&lab.world);
+    let camera = camera(lab, aspect);
     let mut instances = Vec::new();
     clouds(lab, &mut instances);
     let reach = (lab.follow.distance(&lab.tuning.camera, aspect) * 2.4).max(34.0);
     course(lab, hull.at, reach, &mut instances);
     things(lab, &mut instances);
     marks(lab, &mut instances);
+    pointer(lab, hull.at, &mut instances);
     rollers(lab, &mut instances);
 
     // The spider's shadow: smaller the higher it is off the ground.

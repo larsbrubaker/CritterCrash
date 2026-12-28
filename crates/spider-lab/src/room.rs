@@ -20,7 +20,7 @@ use box3d_rust::joint::create_revolute_joint;
 use box3d_rust::types::default_revolute_joint_def;
 use box3d_rust::world::World;
 use box3d_rust::BodyId;
-use glam::{Quat, Vec3};
+use glam::{Quat, Vec2, Vec3};
 
 use crate::b3::{self, Stuff};
 use crate::bolts::Things;
@@ -32,6 +32,8 @@ pub enum Kind {
     Ground,
     /// Static, drawn plain: a ramp, a post.
     Fixed,
+    /// Static, slippery and too high to step on: it turns the spider back from an edge.
+    Rail,
     /// Loose, and counted as smashed the first time it is knocked from its place; a moment
     /// later it bursts and is gone, so the way is never left blocked by rubble.
     Breakable,
@@ -107,6 +109,7 @@ pub mod colors {
     pub const BRICKS: [u32; 2] = [0xff7a6b, 0xf06458];
     pub const STEEL: u32 = 0x7c86b8;
     pub const SLOPE: u32 = 0xb7c4ea;
+    pub const RAIL: u32 = 0xf4f7ff;
     pub const LOG: u32 = 0x8a5a44;
     pub const SEESAW: u32 = 0x35c9d6;
     pub const BOLT: u32 = 0xffc23d;
@@ -121,6 +124,8 @@ pub struct Room {
     /// What comes apart, and the ground it stands on (`yard`).
     pub things: Things,
     pub ground: Option<BodyId>,
+    /// The corners of the ground inside a rail, if there is one.
+    pub pen: Option<(Vec2, Vec2)>,
     pub enemies: Vec<Enemy>,
     /// Where a fallen spider comes back, in the order they are passed: a point on the ground.
     pub checkpoints: Vec<Vec3>,
@@ -159,7 +164,8 @@ impl<'w> Builder<'w> {
     ) -> BodyId {
         let moving = matches!(kind, Kind::Breakable | Kind::Loose);
         let body = b3::body(self.world, at, turn, moving);
-        let category = if kind == Kind::Breakable {
+        // What the ground probe must not find: the spider would try to climb it.
+        let category = if matches!(kind, Kind::Breakable | Kind::Rail) {
             b3::DEBRIS
         } else {
             b3::WORLD
@@ -188,6 +194,32 @@ impl<'w> Builder<'w> {
             Kind::Ground,
             colors::ISLAND,
         )
+    }
+
+    /// A rail round the edge of a ground piece from `x0` to `x1`, `width` across, its top at 0.
+    pub(crate) fn rail(&mut self, x0: f32, x1: f32, width: f32) {
+        let (thick, high) = (0.5, 1.3);
+        let smooth = Stuff {
+            density: 100.0,
+            friction: 0.02,
+            restitution: 0.1,
+        };
+        let (long, mid, side) = (x1 - x0, (x0 + x1) / 2.0, (width - thick) / 2.0);
+        for (at, size) in [
+            (Vec3::new(mid, side, 0.0), Vec3::new(long, thick, high)),
+            (Vec3::new(mid, -side, 0.0), Vec3::new(long, thick, high)),
+            (
+                Vec3::new(x0 + thick / 2.0, 0.0, 0.0),
+                Vec3::new(thick, width - 2.0 * thick, high),
+            ),
+            (
+                Vec3::new(x1 - thick / 2.0, 0.0, 0.0),
+                Vec3::new(thick, width - 2.0 * thick, high),
+            ),
+        ] {
+            let at = at + Vec3::Z * (high / 2.0);
+            self.block(at, size, Quat::IDENTITY, smooth, Kind::Rail, colors::RAIL);
+        }
     }
 
     /// A static ramp from `from` (its low end) rising `rise` over `run` along +x, `width` wide.
@@ -241,6 +273,7 @@ impl Room {
             props: b.props,
             things: Things::default(),
             ground: None,
+            pen: None,
             enemies: Vec::new(),
             checkpoints: vec![Vec3::ZERO],
             goal: None,
@@ -392,6 +425,7 @@ impl Room {
             props: b.props,
             things: Things::default(),
             ground: None,
+            pen: None,
             enemies,
             checkpoints: vec![
                 Vec3::ZERO,

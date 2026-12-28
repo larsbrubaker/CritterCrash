@@ -15,6 +15,8 @@ enum Look {
     Shard,
     /// A glowing ball that flies out and shrinks.
     Spark,
+    /// A white ball that is there for a blink, where something is hit hard.
+    Flash,
     /// A gold nut tumbling away from where it was knocked out.
     Nut,
 }
@@ -39,7 +41,7 @@ pub struct Effects {
 }
 
 /// The most particles kept: the oldest go first.
-const MOST: usize = 400;
+const MOST: usize = 500;
 
 impl Effects {
     /// A number in 0..1, different each call.
@@ -93,17 +95,17 @@ impl Effects {
 
     /// Shards of `color` and a puff where something breaks.
     pub fn smash(&mut self, at: Vec3, color: u32) {
-        for _ in 0..7 {
+        for _ in 0..10 {
             let out = self.outward();
-            let speed = 2.0 + self.roll() * 4.0;
-            let size = 0.1 + self.roll() * 0.16;
+            let speed = 3.0 + self.roll() * 6.0;
+            let size = 0.12 + self.roll() * 0.24;
             let spin = (self.roll() - 0.5) * 20.0;
             let p = Particle {
                 look: Look::Shard,
                 at,
                 velocity: out * speed + Vec3::Z * 2.0,
                 age: 0.0,
-                life: 0.6 + self.roll() * 0.4,
+                life: 0.7 + self.roll() * 0.5,
                 size,
                 color,
                 spin,
@@ -111,6 +113,20 @@ impl Effects {
             self.add(p);
         }
         self.step(at, 1.0);
+    }
+
+    /// A flash where something is hit, `strength` 0 to 1.
+    pub fn flash(&mut self, at: Vec3, strength: f32) {
+        self.add(Particle {
+            look: Look::Flash,
+            at,
+            velocity: Vec3::ZERO,
+            age: 0.0,
+            life: 0.12,
+            size: 1.0 + 1.6 * strength,
+            color: 0xffffff,
+            spin: 0.0,
+        });
     }
 
     /// A bolt knocked out: a gold nut flying `out`, and sparks.
@@ -184,6 +200,7 @@ impl Effects {
             p.age += dt;
             p.at += p.velocity * dt;
             match p.look {
+                Look::Flash => {}
                 Look::Puff => p.velocity *= (-4.0 * dt).exp(),
                 Look::Shard | Look::Nut => p.velocity.z -= 14.0 * dt,
                 Look::Spark => {
@@ -202,6 +219,7 @@ impl Effects {
             let (shape, scale, glow) = match p.look {
                 // Swells quickly, then shrinks away.
                 Look::Puff => (Shape::Sphere, (t * 6.0).min(1.0) * (1.0 - t * t), 0.6),
+                Look::Flash => (Shape::Sphere, 1.0 - t * t, 1.0),
                 Look::Shard => (Shape::Box, 1.0 - t * t, 0.0),
                 Look::Spark => (Shape::Sphere, 1.0 - t, 1.0),
                 Look::Nut => (Shape::HexPrism, 1.0 - t.powi(4), 0.35),

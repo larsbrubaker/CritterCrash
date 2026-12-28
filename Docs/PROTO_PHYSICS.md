@@ -16,8 +16,8 @@ it").
   turns on the spot. Sideways moves are poses and tricks (below).
 - **The spider always faces up the screen.** The world turns around it (Assault's camera), and
   the camera pulls back as it speeds up to show more of what is coming.
-- **A yard to knock down.** Things held together by gold bolts, and no goal (section 6). It asks one
-  question: is it fun for ten minutes with nothing to win?
+- **A yard to knock down.** Things held together by gold bolts, against the clock (section 6). It asks one
+  question: is it fun for ten minutes?
 - **A course built of objects.** Crates and a brick wall to smash, a rope bridge, rollers that
   come at you, a seesaw, a ramp, a jump, and a goal with a clock.
 - **One anime look for everything.** Cel shading (flat bands of light), a dark outline around
@@ -80,9 +80,14 @@ walks sideways).
 | Slam | Rear up, then snap both forward | The arms strike down ahead of it |
 | Jump | Pull the sticks apart sharply and let go | All six legs push off at once |
 | Hunker | Hold the sticks together | The body sinks low and wide: harder to push over |
-| Spin | Snap one stick forward and the other back | A fast turn on the spot that sweeps the legs |
 
 Tricks are read from the sticks' last moments, like a fighting game's motion inputs (`moves.rs`).
+
+**Turning is one smooth curve** from the gentlest turn to `turn_rate`, however fast the sticks go apart
+(`turn_curve`, `turn_accel`; `tests/turn.rs`). There was a Spin, one stick snapped forward and the
+other back. Lars found turning "very slow, then SPIN": the snap could not be told from wanting to
+turn, and a held turn gave a third of what was asked, in lurches. Spin is gone, and the hull is now
+pulled after the heading it should have (`heading_rate`), by the assist's hand (`assist.turn`).
 
 **Phone as the controller.** The game shows a QR code. Scanning it opens a controller page on
 the phone (landscape, two thumb sticks). The page streams both sticks to the game about 60
@@ -144,7 +149,7 @@ times faster than real time, so what it learns is what the game runs.
 - In an upright picture it stands further back (`upright`).
 - In a wide one it looks lower and further ahead (`wide_pitch`, `wide_ahead`). Lars chose a phone
   held sideways as the way to play with two sticks (December 2026); upright still works.
-- Its distance grows with speed, and it shakes a little with blows and smashes.
+- Its distance grows with speed, and it shakes with blows and smashes (`feel.shake`).
 
 ## 6. The yard and the course
 
@@ -159,12 +164,30 @@ something else falling on what it holds.
 
 | Thing | What happens |
 |---|---|
-| Crates, wall | Stacked, not bolted: walk through them |
+| Crates, wall | Stacked, not bolted: walk through them, run through them, stomp them |
 | Tower | Leans away on two bolts. One holds it; with both out it falls on the crates behind it and lands in pieces |
 | Logs | Held on a ramp by a gate with two bolts. They roll across the yard |
 | Dominoes | Push the first. The last one hits the logs' gate and knocks it open |
 | Weight | Hangs over a pile of crates; its cable is tied to a bolt low on the frame |
 | Shed | Four walls, each on a bolt, and a roof lying on them |
+
+**A round** (`round.rs`) is 75 seconds of wrecking for points, from the first push of a stick. A chain
+runs while things keep breaking, and multiplies what they are worth. A medal and the best score so
+far (kept in the browser) are what there is to beat. A gold arrow by the spider points to the nearest
+thing still bolted. The first yard had no goal; Lars played it on 27 December 2026 and it was not fun
+yet: weak hits, uneven turning, nothing to aim for.
+
+**What makes a hit feel like one**, all of it `lab.json`'s `feel` and `bolts`:
+
+- Run into, a loose piece is thrown faster than the spider came (`kick`); a small one hit at speed
+  breaks there and then (`crush`).
+- The world stops for up to 0.07 s (`stop`), the camera shakes, and there is a flash.
+- A slam, or coming down from a jump, is a blast that throws whatever is loose and knocks bolts out.
+- Sound: `web/lab/sound.js` makes every sound from noise and tones; the game says what and how loud
+  (`lab::Sound`). It buzzes an Android phone too. The desktop window is silent.
+
+A rail runs round the yard and turns the spider along itself (`rail_turn`), so running flat out is
+never punished.
 
 - When a thing's last bolt comes out its name shows and time slows for a moment.
 - Pieces burst a few seconds after they are knocked, and at once when the spider walks into them, so

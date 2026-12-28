@@ -26,6 +26,22 @@ mod browser {
     /// The id of the canvas `web/lab/index.html` gives the lab.
     const CANVAS_ID: &str = "game";
 
+    #[wasm_bindgen]
+    extern "C" {
+        /// The page's sounds (web/lab/sound.js), if it has any.
+        #[wasm_bindgen(catch, js_namespace = globalThis, js_name = labHear)]
+        fn lab_hear(name: &str, loud: f32) -> Result<(), JsValue>;
+    }
+
+    /// Where the browser keeps the best score of a round.
+    const BEST_KEY: &str = "spider-lab-best";
+
+    /// The browser's own store, unless it has none to give (a private window, say): the game is
+    /// then the same but forgets its best score.
+    fn store() -> Option<web_sys::Storage> {
+        web_sys::window()?.local_storage().ok().flatten()
+    }
+
     struct LabHost {
         state: SharedLab,
         last: Option<Instant>,
@@ -57,6 +73,18 @@ mod browser {
                 Lab::at(Tuning::embedded(), Place::Yard),
                 crate::link::open(),
             );
+            {
+                let mut s = state.borrow_mut();
+                // A page without sounds plays the same.
+                s.hear = Some(Box::new(|name, loud| drop(lab_hear(name, loud))));
+                let kept = store().and_then(|s| s.get_item(BEST_KEY).ok().flatten());
+                s.best = kept.and_then(|b| b.parse().ok()).unwrap_or(0);
+                s.keep_best = Some(Box::new(|best| {
+                    if let Some(store) = store() {
+                        let _ = store.set_item(BEST_KEY, &best.to_string());
+                    }
+                }));
+            }
             let mut app = App::new(Box::new(LabView::new(state.clone())));
             app.focus_first();
             Ok::<_, WebShellError>((app, LabHost { state, last: None }))

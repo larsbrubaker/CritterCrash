@@ -113,8 +113,8 @@ pub struct Controller {
     lifts: [f32; 6],
     /// How far the centre of mass sits below the hull's centre, standing.
     sag: f32,
-    /// The heading it keeps while it is not asked to turn.
-    heading: Option<f32>,
+    /// The heading it should have now: it turns as it is asked to, and stays when it is not.
+    heading: f32,
     /// The pose it is in the middle of taking: `Command::rise` and `Command::tilt`, eased.
     rise: f32,
     tilt: f32,
@@ -208,7 +208,7 @@ impl Controller {
             ground,
             lifts: [0.0; 6],
             sag: hull.at.z - Self::centre(world, rig).0.z,
-            heading: None,
+            heading: heading(hull.turn),
             rise: 0.0,
             tilt: 0.0,
             anchor: None,
@@ -367,16 +367,13 @@ impl Controller {
         let level = (wt * wt * Vec3::new(tilt_err.x, tilt_err.y, 0.0)
             - 2.0 * b.damping * wt * Vec3::new(w.x, w.y, 0.0))
             * b.inertia[0];
-        // Asked to go straight, it keeps the heading it had when the turning stopped.
-        if cmd.yaw_rate.abs() > 0.02 {
-            self.heading = None;
-        } else if self.heading.is_none() && w.z.abs() < b.rest_turn {
-            self.heading = Some(yaw);
-        }
-        let keep = self
-            .heading
-            .map_or(0.0, |h| crate::ik::wrap(h - yaw) * b.heading_rate);
-        let turn = (b.turn_rate * (cmd.yaw_rate - w.z) + keep) * b.inertia[1];
+        // The heading it should have goes round at the rate asked for, and the hull is pulled after
+        // it: the legs' drag would eat most of a slow turn otherwise, and give it back in lurches.
+        // It is never far ahead, so a turn that is let go ends there.
+        let ahead = crate::ik::wrap(self.heading + cmd.yaw_rate * dt - yaw);
+        let ahead = ahead.clamp(-b.most_ahead, b.most_ahead);
+        self.heading = yaw + ahead;
+        let turn = (b.turn_rate * (cmd.yaw_rate - w.z) + ahead * b.heading_rate) * b.inertia[1];
         let wrench = Wrench {
             force,
             moment: level + Vec3::Z * turn,
@@ -386,9 +383,16 @@ impl Controller {
         let down = self.feet_down.iter().filter(|d| **d).count();
         let helped = down >= t.assist.min_feet && self.assist > 0.0;
         let help = if helped { self.assist.min(1.0) } else { 0.0 };
+        // It holds the turn more firmly than the rest. Three legs swinging round together kick the
+        // hull back the other way, just as the feet they leave carry too little to grip.
+        let help_turn = if helped { t.assist.turn.max(help) } else { 0.0 };
+        let hand = Wrench {
+            force: wrench.force * help,
+            moment: (wrench.moment.truncate() * help).extend(wrench.moment.z * help_turn),
+        };
         let legs_share = Wrench {
-            force: wrench.force * (1.0 - help),
-            moment: wrench.moment * (1.0 - help),
+            force: wrench.force - hand.force,
+            moment: wrench.moment - hand.moment,
         };
 
         // 3. Who stands, and each one's share.
@@ -512,8 +516,8 @@ impl Controller {
         }
 
         if helped {
-            body_apply_force_to_center(world, rig.hull, b3::v(wrench.force * help), true);
-            body_apply_torque(world, rig.hull, b3::v(wrench.moment * help), true);
+            body_apply_force_to_center(world, rig.hull, b3::v(hand.force), true);
+            body_apply_torque(world, rig.hull, b3::v(hand.moment), true);
         }
         if cmd.thrust != 0.0 {
             let burn = Vec2::from_angle(yaw).extend(0.0) * (cmd.thrust * m);

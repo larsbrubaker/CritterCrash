@@ -74,8 +74,10 @@ fn main() {
         }
     }
     println!(
-        "{seconds}s: {:?}\na step: {:.2} ms on average, {slowest:.2} at worst (at {slowest_at:.1}s)",
+        "{seconds}s: {:?}\nscore {} and longest chain {}\na step: {:.2} ms on average, {slowest:.2} at worst (at {slowest_at:.1}s)",
         lab.run,
+        lab.round.as_ref().map_or(0, |r| r.score),
+        lab.round.as_ref().map_or(0, |r| r.longest),
         spent / steps as f32
     );
 }

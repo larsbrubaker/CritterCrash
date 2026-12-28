@@ -2,10 +2,11 @@
 //!
 //! - speed lines racing in from the edges while the spider runs flat out or dashes;
 //! - top left: the lab's name, and on a desktop the keys and the assist; on a touch screen the
-//!   corner button that starts the course again, and on the right the one that changes how it is
+//!   corner button that starts the place again, beside the one for the sound, and on the right the one that changes how it is
 //!   steered, over the one that goes to the other place (the yard, the course);
-//! - top centre: on the course the clock, what has been smashed and popped; in the yard what has
-//!   been smashed, the bolts out and the things brought down;
+//! - top centre: on the course the clock, what has been smashed and popped; in the yard the round's
+//!   score and the time left, and the chain while one is running;
+//! - in the yard, the points won where they were won, and the round's result when the time is up;
 //! - the trick's name as it starts, and a notice (a checkpoint, a fall) under it;
 //! - bottom centre: the speed and the gear;
 //! - on a touch screen, what the hands can do, until the run is under way;
@@ -17,10 +18,12 @@
 
 use agg_gui::draw_ctx::DrawCtx;
 use agg_gui::Color;
-use glam::Vec2;
+use glam::{Vec2, Vec3};
 
 use crate::lab::Place;
+use crate::look;
 use crate::moves::Trick;
+use crate::round::{Round, SHOWN};
 use crate::steer::Steering;
 use crate::view::{LabState, CORNER};
 
@@ -78,13 +81,24 @@ fn corner(ctx: &mut dyn DrawCtx, x: f64, top: f64, over: Option<&str>, label: &s
     }
 }
 
+/// What there is to win, until the first push starts the clock.
+fn aim(s: &LabState) -> Option<String> {
+    let round = s.lab.round.as_ref().filter(|_| !s.lab.run.started)?;
+    let seconds = round.left.round();
+    Some(match s.best {
+        0 => format!("{seconds} seconds. Wreck everything!"),
+        best => format!("{seconds} seconds. Beat {best}!"),
+    })
+}
+
 /// What the hands can do, over the lower part of the screen until the run is under way.
 fn lesson(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     if s.tilt_missing() {
         fitted(ctx, "tap the screen to allow tilt", w, h * 0.27, 20.0, GOLD);
         return;
     }
-    if s.lab.run.clock > 4.0 {
+    let chain = s.lab.round.as_ref().map_or(0, |r| r.chain);
+    if s.lab.run.clock > 4.0 || chain > 1 {
         return;
     }
     let (flick, hold) = ("flick to pounce", "hold still to wind up, let go to slam");
@@ -92,7 +106,7 @@ fn lesson(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
         Steering::Sticks => [
             "both thumbs up to walk, one up to turn",
             "both up twice to dash",
-            "pull apart and let go to jump",
+            "pull apart and let go to jump and stomp",
         ],
         Steering::Thumb => ["drag anywhere to walk", flick, hold],
         Steering::Tilt => ["tilt to walk", flick, hold],
@@ -106,8 +120,14 @@ fn lesson(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
             let room = w - 2.4 * CORNER as f64;
             let size = 16.0 * (room / text_width(ctx, &line, 16.0).max(1.0)).min(1.0);
             banner(ctx, &line, w / 2.0, h - 92.0, size, PAPER);
+            if let Some(aim) = aim(s) {
+                fitted(ctx, &aim, w, h * 0.55, 24.0, GOLD);
+            }
         }
         return;
+    }
+    if let Some(aim) = aim(s) {
+        fitted(ctx, &aim, w, h * 0.62, 24.0, GOLD);
     }
     for (k, line) in lines.iter().enumerate() {
         fitted(ctx, line, w, h * 0.2 - 26.0 * k as f64, 18.0, PAPER);
@@ -238,6 +258,108 @@ fn finish(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64, time: f32) {
     banner(ctx, again, cx, y + 26.0, 14.0, PAPER);
 }
 
+const MEDALS: [(&str, Color); 4] = [
+    ("NO MEDAL YET", PAPER),
+    ("BRONZE NUT", Color::rgba(0.93, 0.6, 0.36, 1.0)),
+    ("SILVER NUT", Color::rgba(0.86, 0.9, 0.97, 1.0)),
+    ("GOLD NUT", GOLD),
+];
+
+/// The points just won, each rising from where it was won.
+fn gains(ctx: &mut dyn DrawCtx, s: &LabState, round: &Round, w: f64, h: f64) {
+    let aspect = (w / h.max(1.0)) as f32;
+    let to_screen = look::camera(&s.lab, aspect).view_proj(aspect);
+    for g in &round.gains {
+        let at = to_screen.project_point3(g.at + Vec3::Z * 0.8);
+        if !(0.0..1.0).contains(&at.z) {
+            continue;
+        }
+        let t = g.age / SHOWN;
+        let size = (15.0 + (g.points as f64).sqrt() * 0.7).min(40.0);
+        let grown = size * (1.0 + 0.5 * (1.0 - (t * 7.0).min(1.0)) as f64);
+        let x = (at.x as f64 + 1.0) / 2.0 * w;
+        let y = (at.y as f64 + 1.0) / 2.0 * h + 40.0 * t as f64;
+        // Never under the score or off the side.
+        let (x, y) = (x.clamp(40.0, w - 40.0), y.clamp(40.0, h - 120.0));
+        let color = faded(GOLD, 1.0 - t * t);
+        banner(ctx, &format!("+{}", g.points), x, y, grown, color);
+    }
+}
+
+/// The round while it runs: the score, the time left and the chain.
+fn round_top(ctx: &mut dyn DrawCtx, s: &LabState, round: &Round, w: f64, top: f64) {
+    let t = &s.lab.tuning.round;
+    let cx = w / 2.0;
+    banner(ctx, &round.score.to_string(), cx, top - 34.0, 36.0, PAPER);
+    let last = round.left < 10.0;
+    let beat = if last {
+        4.0 * (round.left % 1.0) as f64
+    } else {
+        0.0
+    };
+    let color = if last { CORAL } else { CYAN };
+    let left = clock(round.left.ceil());
+    let left = left.trim_end_matches(".0");
+    banner(ctx, left, cx, top - 58.0, 18.0 + beat, color);
+    let times = round.times(t);
+    if round.chain < 2 {
+        return;
+    }
+    let line = format!("CHAIN {}   ×{times}", round.chain);
+    let size = 16.0 + 1.5 * times as f64;
+    banner(ctx, &line, cx, top - 84.0, size, GOLD);
+    let (long, share) = (120.0, (round.chain_left / t.chain_time).clamp(0.0, 1.0));
+    ctx.set_fill_color(GOLD);
+    ctx.begin_path();
+    ctx.rounded_rect(cx - long / 2.0, top - 94.0, long * share as f64, 5.0, 2.0);
+    ctx.fill();
+}
+
+/// The round's result, and the button for the next.
+fn result(ctx: &mut dyn DrawCtx, s: &LabState, round: &Round, w: f64, h: f64) {
+    let t = &s.lab.tuning.round;
+    let Some((low, size)) = s.go_again() else {
+        return;
+    };
+    let (pw, ph) = (w.min(440.0), 248.0);
+    let (x, y, cx) = ((w - pw) / 2.0, h / 2.0 - 122.0, w / 2.0);
+    ctx.set_fill_color(faded(INK, 0.84));
+    ctx.begin_path();
+    ctx.rounded_rect(x, y, pw, ph, 18.0);
+    ctx.fill();
+    let (medal, color) = MEDALS[round.medal(t).min(3)];
+    banner(ctx, medal, cx, y + ph - 38.0, 24.0, color);
+    let score = round.score.to_string();
+    banner(ctx, &score, cx, y + ph - 92.0, 50.0, PAPER);
+    let best = if s.best_now {
+        "YOUR BEST SO FAR!".to_string()
+    } else {
+        format!("your best {}", s.best)
+    };
+    banner(ctx, &best, cx, y + ph - 116.0, 16.0, GOLD);
+    let numbers = format!(
+        "brought down {}   bolts {}   longest chain {}",
+        s.lab.run.downed, s.lab.run.bolts, round.longest
+    );
+    banner(ctx, &numbers, cx, y + ph - 140.0, 14.0, CYAN);
+    if let Some(next) = t.medals.get(round.medal(t)) {
+        let aim = format!("next medal at {next}");
+        banner(ctx, &aim, cx, y + ph - 160.0, 13.0, PAPER);
+    }
+    let (bx, by) = (low.x as f64, low.y as f64);
+    let (bw, bh) = (size.x as f64, size.y as f64);
+    ctx.set_fill_color(CORAL);
+    ctx.begin_path();
+    ctx.rounded_rect(bx, by, bw, bh, 14.0);
+    ctx.fill();
+    let again = if s.touching() {
+        "GO AGAIN"
+    } else {
+        "R: GO AGAIN"
+    };
+    banner(ctx, again, cx, by + 17.0, 20.0, PAPER);
+}
+
 /// Draws the HUD over a widget `w` by `h`.
 pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     let lab = &s.lab;
@@ -256,6 +378,8 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
 
     if touch {
         corner(ctx, 0.0, h, None, "AGAIN");
+        let sound = if s.quiet { "OFF" } else { "ON" };
+        corner(ctx, CORNER as f64, h, Some("SOUND"), sound);
         let right = w - CORNER as f64;
         corner(ctx, right, h, Some("STEER"), s.steering.name());
         let next = lab.place().next().name();
@@ -270,7 +394,7 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
         // In a narrow window the keys take two lines, clear of the clock in the middle.
         let keys = [
             "W S / I K: left and right legs",
-            "arrows: both   space: apart   R: again   C: yard or course",
+            "arrows: both   space: apart   R: again   C: yard or course   M: sound",
         ];
         if w < 900.0 {
             text(ctx, keys[0], pad, h - pad - 58.0, 12.0, INK);
@@ -284,16 +408,15 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     // The clock and the count.
     let cx = w / 2.0;
     let run = &lab.run;
-    let (big, count) = if lab.place() == Place::Yard {
-        // Nothing to win here, so no clock: only what has been knocked about.
-        let count = format!("bolts {}   brought down {}", run.bolts, run.downed);
-        (format!("{}", run.smashed), count)
-    } else {
+    let round = lab.round.as_ref();
+    if let Some(round) = round.filter(|r| !r.over()) {
+        gains(ctx, s, round, w, h);
+        round_top(ctx, s, round, w, h - 6.0);
+    } else if lab.place() != Place::Yard {
         let count = format!("smashed {}   popped {}", run.smashed, run.popped);
-        (clock(run.clock), count)
-    };
-    banner(ctx, &big, cx, h - pad - 30.0, 30.0, PAPER);
-    banner(ctx, &count, cx, h - pad - 52.0, 14.0, PAPER);
+        banner(ctx, &clock(run.clock), cx, h - pad - 30.0, 30.0, PAPER);
+        banner(ctx, &count, cx, h - pad - 52.0, 14.0, PAPER);
+    }
 
     // The trick as it starts, and a notice under it.
     if let Some((trick, ago)) = lab.last_trick() {
@@ -306,7 +429,8 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
                 _ => trick.name(),
             };
             // Clear of the clock on a low screen.
-            let y = (h * 0.72).min(h - pad - 118.0);
+            let chain = round.map_or(0.0, |r| if r.chain > 1 { 30.0 } else { 0.0 });
+            let y = (h * 0.72).min(h - pad - 118.0 - chain);
             fitted(ctx, &format!("{name}!"), w, y, size, CORAL);
         }
     }
@@ -364,6 +488,9 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
         qr(ctx, s, w, h, pad);
     }
 
+    if let Some(round) = round.filter(|r| r.over()) {
+        result(ctx, s, round, w, h);
+    }
     if let Some(time) = lab.run.finished {
         finish(ctx, s, w, h, time);
     }

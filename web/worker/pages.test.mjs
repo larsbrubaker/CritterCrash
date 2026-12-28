@@ -48,6 +48,15 @@ test("the old game's address leads to the lab, and the lab loads its build", () 
   assert.deepEqual(rules, ["/play /lab/ 302", "/play/* /lab/ 302"]);
   const lab = readFileSync(file("../lab/index.html"), "utf8");
   assert.match(lab, /from '\.\/pkg\/spider_lab_web\.js'/, "the lab's loader, beside the page");
+  assert.match(lab, /from '\.\/sound\.js'/, "and its sounds");
+});
+
+test("every sound the lab makes has a voice", async () => {
+  const { VOICES } = await import("../lab/sound.js");
+  const source = readFileSync(file("../../crates/spider-lab/src/lab.rs"), "utf8");
+  const names = [...source.matchAll(/Sound::\w+ => "(\w+)"/g)].map((match) => match[1]);
+  assert.ok(names.length > 5, "the lab's sounds");
+  assert.deepEqual(Object.keys(VOICES).sort(), names.sort());
 });
 
 test("the relay Worker's files parse", () => {

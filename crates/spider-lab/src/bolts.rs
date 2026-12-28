@@ -9,10 +9,16 @@
 //!   tower lands in pieces.
 //! - **A free part** that has been knocked from its place, or leaned on a while, bursts a while later (`Part::lasts`), or
 //!   at once when the runner walks into it, so rubble never shuts anyone in.
+//! - **A runner at speed** throws the loose part it runs into, or goes straight through a small one;
+//!   a blast throws everything loose that it reaches. Harder than physics alone would: a crate that
+//!   is only pushed aside does not feel hit.
 //! - **A thing all of whose loose parts are gone** stands again after a while, once the runner is
 //!   clear of it (`Things::update` builds it afresh from its plan).
 
-use box3d_rust::body::{body_get_linear_velocity, destroy_body};
+use box3d_rust::body::{
+    body_get_linear_velocity, body_get_mass, body_set_angular_velocity, body_set_linear_velocity,
+    destroy_body,
+};
 use box3d_rust::joint::{create_weld_joint, destroy_joint, joint_get_constraint_force};
 use box3d_rust::types::default_weld_joint_def;
 use box3d_rust::world::World;
@@ -50,6 +56,8 @@ pub struct Part {
     /// How long the runner has leaned on it, seconds.
     leaned: f32,
     velocity: Vec3,
+    /// The runner has thrown it already.
+    kicked: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -105,6 +113,8 @@ pub struct Striker {
 pub struct Blast {
     pub at: Vec3,
     pub radius: f32,
+    /// How fast it throws what is loose at its middle, metres a second; half that at its edge.
+    pub throw: f32,
 }
 
 /// Who is in among the things: loose parts burst when walked into, and nothing stands up again on top of them.
@@ -112,6 +122,7 @@ pub struct Blast {
 pub struct Runner {
     pub at: Vec3,
     pub radius: f32,
+    pub velocity: Vec3,
 }
 
 /// What happened in a step, to be shown, counted and buzzed.
@@ -119,6 +130,8 @@ pub struct Runner {
 pub enum Event {
     /// A bolt came out, flying `out`.
     Popped { at: Vec3, out: Vec3 },
+    /// The runner ran into a loose part at `speed` metres a second.
+    Struck { at: Vec3, speed: f32 },
     /// A part was knocked from its place.
     Knocked { at: Vec3, big: bool },
     /// A part burst.
@@ -181,6 +194,7 @@ impl Site<'_> {
             knocked: None,
             leaned: 0.0,
             velocity: Vec3::ZERO,
+            kicked: false,
         });
         self.parts.len() - 1
     }
@@ -353,6 +367,17 @@ impl Thing {
     }
 }
 
+/// Throws a body the way `way` over the ground at `speed` metres a second, up a little and tumbling;
+/// one heavier than `light` kilograms goes slower.
+pub fn throw(world: &mut World, body: BodyId, way: Vec3, speed: f32, light: f32) {
+    let way = way.truncate().normalize_or_zero().extend(0.0);
+    let speed = speed * (light / body_get_mass(world, body).max(1e-3)).min(1.0);
+    let going = way * speed + Vec3::Z * (0.5 * speed);
+    body_set_linear_velocity(world, body, b3::v(going));
+    let tumble = (Vec3::Z.cross(way) + Vec3::Z * 0.3) * speed;
+    body_set_angular_velocity(world, body, b3::v(tumble));
+}
+
 /// How far a point is from a part, metres.
 fn off(world: &World, part: &Part, point: Vec3) -> f32 {
     let p = Pose::of(world, part.body);
@@ -399,6 +424,9 @@ impl Things {
         let mut events = Vec::new();
         for thing in &mut self.all {
             thing.pop_bolts(world, t, (now, dt), strikers, blast, &mut events);
+            if let Some(blast) = blast {
+                thing.blow(world, t, blast);
+            }
             thing.move_parts(world, t, (now, dt), floor, runner, &mut events);
             let cleared = thing.parts.iter().all(|p| p.gone || !p.moving);
             if cleared && thing.cleared.is_none() {
@@ -470,6 +498,18 @@ impl Thing {
         }
     }
 
+    /// Throws every loose part a blast reaches.
+    fn blow(&mut self, world: &mut World, t: &BoltTuning, blast: Blast) {
+        let loose = |p: &&Part| p.moving && !p.gone && !p.held;
+        for p in self.parts.iter().filter(loose) {
+            let far = off(world, p, blast.at) / blast.radius;
+            if far < 1.0 {
+                let way = Pose::of(world, p.body).at - blast.at;
+                throw(world, p.body, way, blast.throw * (1.0 - 0.5 * far), t.light);
+            }
+        }
+    }
+
     fn move_parts(
         &mut self,
         world: &mut World,
@@ -480,6 +520,7 @@ impl Thing {
         events: &mut Vec<Event>,
     ) {
         let reach = runner.radius + t.touch;
+        let speed = runner.velocity.truncate().length();
         let over = self.down.is_some_and(|at| now - at > t.linger);
         for i in 0..self.parts.len() {
             let part = self.parts[i];
@@ -497,6 +538,29 @@ impl Thing {
                 self.cut(world, |l| l.bolt.is_none() && (l.a == Some(i) || l.b == i));
             }
             let size = part.size;
+            // Run into: thrown, or gone through.
+            let ahead = runner.velocity.dot(at - runner.at) > 0.0;
+            if speed > t.kick_from
+                && ahead
+                && !part.kicked
+                && off(world, &part, runner.at) < reach + 0.3
+            {
+                self.parts[i].kicked = true;
+                events.push(Event::Struck { at, speed });
+                let small = size.max_element() <= t.crush_size;
+                if small && speed > t.crush {
+                    if part.knocked.is_none() {
+                        events.push(Event::Knocked { at, big: false });
+                    }
+                    self.remove(world, i);
+                    let color = part.color;
+                    events.push(Event::Burst { at, size, color });
+                    continue;
+                }
+                let away = (at - runner.at).truncate().normalize_or_zero();
+                let way = runner.velocity.truncate() / speed + away;
+                throw(world, part.body, way.extend(0.0), speed * t.kick, t.light);
+            }
             match part.knocked {
                 None => {
                     // Leaned on, it gives way: nothing unbolted holds anyone up by being jammed.
