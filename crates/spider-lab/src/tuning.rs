@@ -18,6 +18,7 @@ pub struct Tuning {
     pub moves: MoveTuning,
     pub rollers: RollerTuning,
     pub feel: FeelTuning,
+    pub bolts: BoltTuning,
     pub camera: CameraTuning,
     pub hand: HandTuning,
 }
@@ -233,6 +234,34 @@ pub struct RollerTuning {
     pub touch: f32,
 }
 
+/// Things that come apart (`bolts`).
+#[derive(Clone, Debug, Deserialize)]
+pub struct BoltTuning {
+    /// The size of a bolt's head, and how near a striker must come to it to hit it, metres.
+    pub radius: f32,
+    pub touch: f32,
+    /// How fast a striker must be going to knock one out, metres a second.
+    pub strike: f32,
+    /// How long a striker must lean on one to work it out, or the runner on a
+    /// loose part to shift it, however slowly they came, seconds.
+    pub lean: f32,
+    /// How far from where a slam lands it knocks them out, metres.
+    pub slam_reach: f32,
+    /// The change of speed in one step that breaks a free part from its neighbours, metres a second.
+    pub shatter: f32,
+    /// How far a free part must be moved to count as knocked, metres.
+    pub knocked: f32,
+    /// How long after that it can be walked into without bursting, seconds.
+    pub grace: f32,
+    /// How long after a thing comes down whatever of it was left untouched starts to go too, seconds.
+    pub linger: f32,
+    /// How long after the last of a thing is gone it stands again, seconds.
+    pub back_after: f32,
+    /// When a thing comes down, time runs at `slow` of its usual rate for `slow_time` seconds.
+    pub slow: f32,
+    pub slow_time: f32,
+}
+
 /// What counts as an event worth showing and buzzing.
 #[derive(Clone, Debug, Deserialize)]
 pub struct FeelTuning {
@@ -263,6 +292,10 @@ pub struct CameraTuning {
     pub look_ahead: f32,
     /// How much further back it stands in a window half as wide as it is high.
     pub upright: f32,
+    /// In a wide picture (1.6 times as wide as high, or more) it looks lower, at `wide_pitch`, and
+    /// this much further ahead: a phone held sideways shows little of what is in front otherwise.
+    pub wide_pitch: f32,
+    pub wide_ahead: f32,
 }
 
 /// One hand's steering (`steer`) and how the spider answers it.

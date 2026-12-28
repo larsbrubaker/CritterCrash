@@ -3,8 +3,9 @@
 //! - speed lines racing in from the edges while the spider runs flat out or dashes;
 //! - top left: the lab's name, and on a desktop the keys and the assist; on a touch screen the
 //!   corner button that starts the course again, and on the right the one that changes how it is
-//!   steered;
-//! - top centre: the clock, what has been smashed and popped;
+//!   steered, over the one that goes to the other place (the yard, the course);
+//! - top centre: on the course the clock, what has been smashed and popped; in the yard what has
+//!   been smashed, the bolts out and the things brought down;
 //! - the trick's name as it starts, and a notice (a checkpoint, a fall) under it;
 //! - bottom centre: the speed and the gear;
 //! - on a touch screen, what the hands can do, until the run is under way;
@@ -18,6 +19,7 @@ use agg_gui::draw_ctx::DrawCtx;
 use agg_gui::Color;
 use glam::Vec2;
 
+use crate::lab::Place;
 use crate::moves::Trick;
 use crate::steer::Steering;
 use crate::view::{LabState, CORNER};
@@ -60,13 +62,13 @@ fn fitted(ctx: &mut dyn DrawCtx, s: &str, w: f64, y: f64, size: f64, color: Colo
 
 /// A corner button on a touch screen, its square's left edge at `x`: a label, and a smaller line
 /// over it if it has one.
-fn corner(ctx: &mut dyn DrawCtx, x: f64, h: f64, over: Option<&str>, label: &str) {
+fn corner(ctx: &mut dyn DrawCtx, x: f64, top: f64, over: Option<&str>, label: &str) {
     let c = CORNER as f64;
     ctx.set_fill_color(faded(INK, 0.35));
     ctx.begin_path();
-    ctx.rounded_rect(x + 8.0, h - c + 8.0, c - 16.0, c - 16.0, 12.0);
+    ctx.rounded_rect(x + 8.0, top - c + 8.0, c - 16.0, c - 16.0, 12.0);
     ctx.fill();
-    let (cx, cy) = (x + c / 2.0, h - c / 2.0);
+    let (cx, cy) = (x + c / 2.0, top - c / 2.0);
     match over {
         Some(over) => {
             banner(ctx, over, cx, cy + 6.0, 10.0, PAPER);
@@ -99,12 +101,26 @@ fn lesson(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
     // name takes that place while it shows.
     if w > h {
         if s.lab.last_trick().is_none_or(|(_, ago)| ago >= 0.9) {
-            fitted(ctx, &lines.join("   ·   "), w, h - 92.0, 16.0, PAPER);
+            let line = lines.join("   ·   ");
+            // Between the corner buttons.
+            let room = w - 2.4 * CORNER as f64;
+            let size = 16.0 * (room / text_width(ctx, &line, 16.0).max(1.0)).min(1.0);
+            banner(ctx, &line, w / 2.0, h - 92.0, size, PAPER);
         }
         return;
     }
     for (k, line) in lines.iter().enumerate() {
         fitted(ctx, line, w, h * 0.2 - 26.0 * k as f64, 18.0, PAPER);
+    }
+    if s.steering == Steering::Sticks {
+        fitted(
+            ctx,
+            "turn the phone sideways to see more",
+            w,
+            h * 0.2 - 82.0,
+            16.0,
+            GOLD,
+        );
     }
 }
 
@@ -242,6 +258,8 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
         corner(ctx, 0.0, h, None, "AGAIN");
         let right = w - CORNER as f64;
         corner(ctx, right, h, Some("STEER"), s.steering.name());
+        let next = lab.place().next().name();
+        corner(ctx, right, h - CORNER as f64, Some("GO TO"), next);
     } else {
         text(ctx, "SPIDER LAB", pad, h - pad - 18.0, 20.0, INK);
         let assist = format!(
@@ -252,7 +270,7 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
         // In a narrow window the keys take two lines, clear of the clock in the middle.
         let keys = [
             "W S / I K: left and right legs",
-            "arrows: both   space: apart   R: again",
+            "arrows: both   space: apart   R: again   C: yard or course",
         ];
         if w < 900.0 {
             text(ctx, keys[0], pad, h - pad - 58.0, 12.0, INK);
@@ -265,8 +283,16 @@ pub fn draw(ctx: &mut dyn DrawCtx, s: &LabState, w: f64, h: f64) {
 
     // The clock and the count.
     let cx = w / 2.0;
-    banner(ctx, &clock(lab.run.clock), cx, h - pad - 30.0, 30.0, PAPER);
-    let count = format!("smashed {}   popped {}", lab.run.smashed, lab.run.popped);
+    let run = &lab.run;
+    let (big, count) = if lab.place() == Place::Yard {
+        // Nothing to win here, so no clock: only what has been knocked about.
+        let count = format!("bolts {}   brought down {}", run.bolts, run.downed);
+        (format!("{}", run.smashed), count)
+    } else {
+        let count = format!("smashed {}   popped {}", run.smashed, run.popped);
+        (clock(run.clock), count)
+    };
+    banner(ctx, &big, cx, h - pad - 30.0, 30.0, PAPER);
     banner(ctx, &count, cx, h - pad - 52.0, 14.0, PAPER);
 
     // The trick as it starts, and a notice under it.

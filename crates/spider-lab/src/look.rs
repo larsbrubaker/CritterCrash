@@ -9,6 +9,7 @@
 use gfg_scene::{srgb, Instance, Light, Scene, Shape};
 use glam::{Mat4, Quat, Vec3};
 
+use crate::bolts::Form;
 use crate::lab::Lab;
 use crate::rig::Pose;
 use crate::room::{colors, Kind};
@@ -110,6 +111,70 @@ fn course(lab: &Lab, centre: Vec3, reach: f32, out: &mut Vec<Instance>) {
                     .without_outline(),
                 );
             }
+        }
+    }
+}
+
+/// A rod from `a` to `b`, `thick` across.
+fn rod(a: Vec3, b: Vec3, thick: f32, color: u32) -> Instance {
+    let along = b - a;
+    Instance::new(
+        Shape::Cylinder,
+        placed(
+            (a + b) / 2.0,
+            Quat::from_rotation_arc(Vec3::Z, along.normalize_or(Vec3::Z)),
+            Vec3::new(thick, thick, along.length()),
+        ),
+        srgb(color),
+    )
+}
+
+/// The things that come apart: their parts, the cables that still hold, and the gold bolts, which
+/// swell and shine a little so the eye finds them.
+fn things(lab: &Lab, out: &mut Vec<Instance>) {
+    let beat = 1.0 + 0.07 * (lab.time() * 5.0).sin();
+    let head = 2.0 * lab.tuning.bolts.radius * beat;
+    for thing in &lab.room.things.all {
+        for part in thing.parts.iter().filter(|p| !p.gone) {
+            let p = Pose::of(&lab.world, part.body);
+            let shape = match part.form {
+                Form::Box => Shape::Box,
+                Form::Log => Shape::Cylinder,
+            };
+            out.push(Instance::new(
+                shape,
+                placed(p.at, p.turn, part.size),
+                srgb(part.color),
+            ));
+        }
+        for (_, points) in thing.cables.iter().filter(|c| !thing.bolts[c.0].popped) {
+            for pair in points.windows(2) {
+                out.push(rod(pair[0], pair[1], 0.12, 0x2b2f3a));
+            }
+        }
+        for bolt in thing.bolts.iter().filter(|b| !b.popped) {
+            let (at, facing) = thing.bolt_pose(&lab.world, bolt);
+            let turn = Quat::from_rotation_arc(Vec3::Z, facing);
+            out.push(
+                Instance::new(
+                    Shape::HexPrism,
+                    placed(at, turn, Vec3::new(head, head, 0.26)),
+                    srgb(colors::BOLT),
+                )
+                .glowing(0.45),
+            );
+            out.push(
+                Instance::new(
+                    Shape::Cylinder,
+                    placed(
+                        at + facing * 0.14,
+                        turn,
+                        Vec3::new(head * 0.45, head * 0.45, 0.06),
+                    ),
+                    srgb(0x8a5a1a),
+                )
+                .without_outline(),
+            );
         }
     }
 }
@@ -244,6 +309,7 @@ pub fn scene(lab: &Lab, aspect: f32) -> Scene {
     clouds(lab, &mut instances);
     let reach = (lab.follow.distance(&lab.tuning.camera, aspect) * 2.4).max(34.0);
     course(lab, hull.at, reach, &mut instances);
+    things(lab, &mut instances);
     marks(lab, &mut instances);
     rollers(lab, &mut instances);
 

@@ -39,9 +39,10 @@ impl Follow {
     /// back, or the spider would fill it from side to side.
     pub fn camera(&self, t: &CameraTuning, subject: Vec3, aspect: f32) -> Camera {
         let distance = self.distance * Follow::upright(t, aspect);
+        let wide = ((aspect - 1.0) / 0.6).clamp(0.0, 1.0);
         let forward = Vec2::from_angle(self.yaw);
-        let target = subject + (forward * self.ahead).extend(0.0);
-        let pitch = t.pitch_degrees.to_radians();
+        let target = subject + (forward * (self.ahead + wide * t.wide_ahead)).extend(0.0);
+        let pitch = (t.pitch_degrees + (t.wide_pitch - t.pitch_degrees) * wide).to_radians();
         let back = forward * (-distance * pitch.cos());
         let eye = target + Vec3::new(back.x, back.y, distance * pitch.sin());
         Camera {

@@ -23,6 +23,7 @@ use box3d_rust::BodyId;
 use glam::{Quat, Vec3};
 
 use crate::b3::{self, Stuff};
+use crate::bolts::Things;
 
 /// What a prop is, for how it is drawn and what it does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +109,7 @@ pub mod colors {
     pub const SLOPE: u32 = 0xb7c4ea;
     pub const LOG: u32 = 0x8a5a44;
     pub const SEESAW: u32 = 0x35c9d6;
+    pub const BOLT: u32 = 0xffc23d;
     pub const PLANK: u32 = 0xe8b872;
     pub const ROLLER: u32 = 0xff4f79;
     pub const GOAL: u32 = 0x38e8ff;
@@ -116,6 +118,9 @@ pub mod colors {
 /// The course's world and its pieces.
 pub struct Room {
     pub props: Vec<Prop>,
+    /// What comes apart, and the ground it stands on (`yard`).
+    pub things: Things,
+    pub ground: Option<BodyId>,
     pub enemies: Vec<Enemy>,
     /// Where a fallen spider comes back, in the order they are passed: a point on the ground.
     pub checkpoints: Vec<Vec3>,
@@ -126,12 +131,23 @@ pub struct Room {
     pub floor: f32,
 }
 
-struct Builder<'w> {
+pub(crate) struct Builder<'w> {
     world: &'w mut World,
     props: Vec<Prop>,
 }
 
-impl Builder<'_> {
+impl<'w> Builder<'w> {
+    pub(crate) fn new(world: &'w mut World) -> Builder<'w> {
+        Builder {
+            world,
+            props: Vec::new(),
+        }
+    }
+
+    pub(crate) fn finish(self) -> Vec<Prop> {
+        self.props
+    }
+
     fn block(
         &mut self,
         at: Vec3,
@@ -162,7 +178,7 @@ impl Builder<'_> {
     }
 
     /// Static ground from `x0` to `x1`, `width` across, its top at `top`.
-    fn ground(&mut self, x0: f32, x1: f32, width: f32, top: f32) -> BodyId {
+    pub(crate) fn ground(&mut self, x0: f32, x1: f32, width: f32, top: f32) -> BodyId {
         let thick = 3.0;
         self.block(
             Vec3::new((x0 + x1) / 2.0, 0.0, top - thick / 2.0),
@@ -219,13 +235,12 @@ impl Builder<'_> {
 impl Room {
     /// Bare ground and nothing on it, for measuring the walk.
     pub fn bare(world: &mut World) -> Room {
-        let mut b = Builder {
-            world,
-            props: Vec::new(),
-        };
+        let mut b = Builder::new(world);
         b.ground(-400.0, 400.0, 800.0, 0.0);
         Room {
             props: b.props,
+            things: Things::default(),
+            ground: None,
             enemies: Vec::new(),
             checkpoints: vec![Vec3::ZERO],
             goal: None,
@@ -235,10 +250,7 @@ impl Room {
 
     /// The course (see the module header).
     pub fn build(world: &mut World) -> Room {
-        let mut b = Builder {
-            world,
-            props: Vec::new(),
-        };
+        let mut b = Builder::new(world);
         let flat = Quat::IDENTITY;
 
         // 1. The start island and the walkway.
@@ -378,6 +390,8 @@ impl Room {
 
         Room {
             props: b.props,
+            things: Things::default(),
+            ground: None,
             enemies,
             checkpoints: vec![
                 Vec3::ZERO,

@@ -17,7 +17,7 @@ use agg_gui::App;
 use agg_gui_shell::{Frame, RedrawPolicy, ShellConfig, ShellHost};
 use glam::Vec2;
 use spider_lab::view::{LabState, LabView, PadLink, SharedLab};
-use spider_lab::{Lab, Sticks, Tuning};
+use spider_lab::{Lab, Place, Sticks, Tuning};
 use spider_pad::PadServer;
 use web_time::Instant;
 
@@ -144,7 +144,7 @@ fn main() -> ExitCode {
         config = config.with_screenshot(path.clone(), o.frames);
     }
     let result = agg_gui_shell::run(config, move |_init| {
-        let state = LabState::share(Lab::new(tuning), pad);
+        let state = LabState::share(Lab::at(tuning, Place::Yard), pad);
         let mut app = App::new(Box::new(LabView::new(state.clone())));
         app.focus_first();
         Ok((app, Host { state, last: None }))

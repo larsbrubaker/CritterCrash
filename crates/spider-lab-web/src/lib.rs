@@ -19,7 +19,7 @@ mod browser {
         start, Frame, RedrawPolicy, WebShellConfig, WebShellError, WebShellHost,
     };
     use spider_lab::view::{LabState, LabView, SharedLab};
-    use spider_lab::{Lab, Tuning};
+    use spider_lab::{Lab, Place, Tuning};
     use wasm_bindgen::prelude::*;
     use web_time::Instant;
 
@@ -53,7 +53,10 @@ mod browser {
             .with_device_label("spider-lab");
         start(config, move |_init| {
             // No relay (the page was opened from a file, say) leaves the keys, as on the desktop.
-            let state = LabState::share(Lab::new(Tuning::embedded()), crate::link::open());
+            let state = LabState::share(
+                Lab::at(Tuning::embedded(), Place::Yard),
+                crate::link::open(),
+            );
             let mut app = App::new(Box::new(LabView::new(state.clone())));
             app.focus_first();
             Ok::<_, WebShellError>((app, LabHost { state, last: None }))

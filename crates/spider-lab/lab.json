@@ -84,6 +84,20 @@
   },
   "rollers": { "sight": 9.0, "speed": 3.2, "accel": 7.0, "pop_blow": 1.6, "touch": 0.12 },
   "feel": { "blow": 1.1, "knocked": 0.35, "trample": 1.4, "burst_after": 0.8 },
+  "bolts": {
+    "radius": 0.28,
+    "touch": 0.12,
+    "strike": 1.5,
+    "lean": 0.35,
+    "slam_reach": 2.4,
+    "shatter": 2.0,
+    "knocked": 0.4,
+    "grace": 0.5,
+    "linger": 7.0,
+    "back_after": 9.0,
+    "slow": 0.35,
+    "slow_time": 0.7
+  },
   "camera": {
     "pitch_degrees": 50.0,
     "fov_degrees": 40.0,
@@ -93,7 +107,9 @@
     "turn_follow": 4.0,
     "zoom_follow": 2.0,
     "look_ahead": 4.0,
-    "upright": 1.35
+    "upright": 1.35,
+    "wide_pitch": 37.0,
+    "wide_ahead": 1.9
   },
   "hand": {
     "dead": 0.15,

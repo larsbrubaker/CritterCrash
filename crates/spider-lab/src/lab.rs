@@ -15,6 +15,7 @@ use box3d_rust::world::World;
 use glam::Vec3;
 
 use crate::b3;
+use crate::bolts::{Blast, Event, Runner, Striker};
 use crate::camera::Follow;
 use crate::controller::Controller;
 use crate::effects::Effects;
@@ -23,6 +24,7 @@ use crate::rig::{Pose, Rig};
 use crate::room::{colors, Kind, Room};
 use crate::steer::Hand;
 use crate::tuning::Tuning;
+use crate::yard;
 
 /// Seconds of one physics step.
 pub const STEP: f32 = 1.0 / 120.0;
@@ -48,6 +50,44 @@ impl From<Hand> for Input {
     }
 }
 
+/// Where the spider is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Place {
+    /// Things to knock down, and no goal (`yard`).
+    #[default]
+    Yard,
+    /// The course, from the start to the goal (`room`).
+    Course,
+    /// Bare ground, for measuring the walk.
+    Bare,
+}
+
+impl Place {
+    pub fn name(self) -> &'static str {
+        match self {
+            Place::Yard => "YARD",
+            Place::Course => "COURSE",
+            Place::Bare => "BARE",
+        }
+    }
+
+    /// The other place to play.
+    pub fn next(self) -> Place {
+        match self {
+            Place::Yard => Place::Course,
+            _ => Place::Yard,
+        }
+    }
+
+    fn build(self, world: &mut World) -> Room {
+        match self {
+            Place::Yard => yard::build(world),
+            Place::Course => Room::build(world),
+            Place::Bare => Room::bare(world),
+        }
+    }
+}
+
 /// How the run stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Run {
@@ -61,6 +101,9 @@ pub struct Run {
     pub smashed: u32,
     pub popped: u32,
     pub falls: u32,
+    /// Bolts knocked out, and things brought down by it.
+    pub bolts: u32,
+    pub downed: u32,
 }
 
 pub struct Lab {
@@ -80,7 +123,7 @@ pub struct Lab {
     /// The thruster's burn this step, 0 to 1 of a dash's.
     burn: f32,
     /// The last notice for the screen (a checkpoint, a fall) and when.
-    notice: Option<(&'static str, f32)>,
+    notice: Option<(String, f32)>,
     /// The sticks this frame, for the screen to show.
     sticks: Sticks,
     /// How hard the camera shakes now, 0 to 1.
@@ -90,7 +133,11 @@ pub struct Lab {
     hull_velocity: Vec3,
     stood: [bool; 6],
     messages: Vec<String>,
-    build: fn(&mut World) -> Room,
+    place: Place,
+    /// The boots after the last step, to know how fast they move.
+    boots: Option<[Vec3; 6]>,
+    /// Seconds of slow time left, after something big came down.
+    slow: f32,
 }
 
 /// A fresh world: z up.
@@ -103,17 +150,18 @@ fn new_world() -> World {
 impl Lab {
     /// The spider at the start of the course.
     pub fn new(tuning: Tuning) -> Lab {
-        Lab::in_room(tuning, Room::build)
+        Lab::at(tuning, Place::Course)
     }
 
     /// The spider on bare ground, for measuring the walk.
     pub fn bare(tuning: Tuning) -> Lab {
-        Lab::in_room(tuning, Room::bare)
+        Lab::at(tuning, Place::Bare)
     }
 
-    fn in_room(tuning: Tuning, build: fn(&mut World) -> Room) -> Lab {
+    /// The spider in `place`.
+    pub fn at(tuning: Tuning, place: Place) -> Lab {
         let mut world = new_world();
-        let room = build(&mut world);
+        let room = place.build(&mut world);
         let rig = Rig::build(&mut world, &tuning, Vec3::ZERO, 0.0);
         let controller = Controller::new(&tuning, &world, &rig);
         let follow = Follow::new(&tuning.camera, 0.0);
@@ -137,14 +185,25 @@ impl Lab {
             hull_velocity: Vec3::ZERO,
             stood: [false; 6],
             messages: Vec::new(),
-            build,
+            place,
+            boots: None,
+            slow: 0.0,
         }
     }
 
-    /// The course from the start, keeping the tuning and the assist's level.
+    /// The same place from the start, keeping the tuning and the assist's level.
     pub fn reset(&mut self) {
+        self.go(self.place);
+    }
+
+    pub fn place(&self) -> Place {
+        self.place
+    }
+
+    /// Goes to `place`, from its start.
+    pub fn go(&mut self, place: Place) {
         let assist = self.controller.assist;
-        *self = Lab::in_room(self.tuning.clone(), self.build);
+        *self = Lab::at(self.tuning.clone(), place);
         self.controller.assist = assist;
     }
 
@@ -167,6 +226,7 @@ impl Lab {
         self.follow = Follow::new(&self.tuning.camera, 0.0);
         self.hull_velocity = Vec3::ZERO;
         self.stood = [false; 6];
+        self.boots = None;
     }
 
     /// Runs the lab on by `dt` seconds steered by `input`.
@@ -177,6 +237,13 @@ impl Lab {
             Input::Hand(_) => Sticks::default(),
         };
         let dt = dt.clamp(0.0, 0.25);
+        let pace = if self.slow > 0.0 {
+            self.tuning.bolts.slow
+        } else {
+            1.0
+        };
+        self.slow = (self.slow - dt).max(0.0);
+        let dt = dt * pace;
         self.owed = (self.owed + dt).min(STEP * MOST_STEPS as f32);
         while self.owed >= STEP {
             self.owed -= STEP;
@@ -227,6 +294,70 @@ impl Lab {
             .update(&self.tuning.camera, STEP, yaw, self.forward_speed());
         self.notice_blows(&hull, started);
         self.notice_course(&hull);
+        self.things(&hull, started);
+    }
+
+    /// The spider's blows on what comes apart, and what came of them.
+    fn things(&mut self, hull: &Pose, started: Option<Trick>) {
+        let Some(ground) = self.room.ground else {
+            return;
+        };
+        let boots: [Vec3; 6] = std::array::from_fn(|i| self.rig.boot(&self.world, &self.tuning, i));
+        let was = self.boots.replace(boots).unwrap_or(boots);
+        let mut strikers: Vec<Striker> = (0..6)
+            .map(|i| Striker {
+                at: boots[i],
+                velocity: (boots[i] - was[i]) / STEP,
+                radius: self.tuning.leg.foot,
+            })
+            .collect();
+        strikers.push(Striker {
+            at: hull.at,
+            velocity: b3::g(body_get_linear_velocity(&self.world, self.rig.hull)),
+            radius: self.tuning.body.radius,
+        });
+        let blast = (started == Some(Trick::Slam)).then(|| Blast {
+            at: hull.apply(Vec3::new(1.6, 0.0, 0.0)),
+            radius: self.tuning.bolts.slam_reach,
+        });
+        let runner = Runner {
+            at: hull.at,
+            radius: self.tuning.body.radius,
+        };
+        let events = self.room.things.update(
+            &mut self.world,
+            ground,
+            &self.tuning.bolts,
+            (self.time, STEP),
+            self.room.floor,
+            &strikers,
+            blast,
+            runner,
+        );
+        for event in events {
+            match event {
+                Event::Popped { at, out } => {
+                    self.run.bolts += 1;
+                    let size = 2.0 * self.tuning.bolts.radius;
+                    self.effects.bolt(at, out, size, colors::BOLT);
+                    self.shake = self.shake.max(0.5);
+                    self.messages.push("smash".into());
+                }
+                Event::Knocked { at, big } => {
+                    self.run.smashed += 1;
+                    self.effects.burst(at, 0xfffaf0, 4, 3.0);
+                    self.shake = self.shake.max(if big { 0.35 } else { 0.2 });
+                    self.messages.push("smash".into());
+                }
+                Event::Burst { at, size, color } => self.effects.shatter(at, size, color),
+                Event::Down { name, .. } => {
+                    self.run.downed += 1;
+                    self.notice = Some((format!("{name} DOWN!"), self.time));
+                    self.slow = self.tuning.bolts.slow_time;
+                }
+                Event::Back { at, reach } => self.effects.ring(at, reach / 8.0),
+            }
+        }
     }
 
     /// The rollers: each comes at the spider while it is near, and pops when struck hard or
@@ -344,7 +475,7 @@ impl Lab {
             let near = (hull.at - *cp).truncate().length() < 3.0 && hull.at.z > cp.z;
             if i > self.run.checkpoint && near {
                 self.run.checkpoint = i;
-                self.notice = Some(("CHECKPOINT", self.time));
+                self.notice = Some(("CHECKPOINT".into(), self.time));
                 self.effects.burst(*cp + Vec3::Z, colors::GOAL, 14, 4.0);
             }
         }
@@ -360,7 +491,7 @@ impl Lab {
         }
         if hull.at.z < self.room.floor {
             self.run.falls += 1;
-            self.notice = Some(("FELL! BACK TO THE CHECKPOINT", self.time));
+            self.notice = Some(("FELL! BACK YOU GO".into(), self.time));
             self.respawn();
         }
     }
@@ -393,8 +524,10 @@ impl Lab {
     }
 
     /// The last notice and how many seconds ago.
-    pub fn notice(&self) -> Option<(&'static str, f32)> {
-        self.notice.map(|(n, at)| (n, self.time - at))
+    pub fn notice(&self) -> Option<(&str, f32)> {
+        self.notice
+            .as_ref()
+            .map(|(n, at)| (n.as_str(), self.time - at))
     }
 
     pub fn sticks(&self) -> Sticks {

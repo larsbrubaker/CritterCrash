@@ -16,6 +16,8 @@ it").
   turns on the spot. Sideways moves are poses and tricks (below).
 - **The spider always faces up the screen.** The world turns around it (Assault's camera), and
   the camera pulls back as it speeds up to show more of what is coming.
+- **A yard to knock down.** Things held together by gold bolts, and no goal (section 6). It asks one
+  question: is it fun for ten minutes with nothing to win?
 - **A course built of objects.** Crates and a brick wall to smash, a rope bridge, rollers that
   come at you, a seesaw, a ramp, a jump, and a goal with a clock.
 - **One anime look for everything.** Cel shading (flat bands of light), a dark outline around
@@ -140,9 +142,41 @@ times faster than real time, so what it learns is what the game runs.
 - Steered with one hand it does not turn: it keeps looking along the course, as the hand points
   at the screen.
 - In an upright picture it stands further back (`upright`).
+- In a wide one it looks lower and further ahead (`wide_pitch`, `wide_ahead`). Lars chose a phone
+  held sideways as the way to play with two sticks (December 2026); upright still works.
 - Its distance grows with speed, and it shakes a little with blows and smashes.
 
-## 6. The course
+## 6. The yard and the course
+
+The lab opens in the yard. GO TO, under STEER on a phone, or C on a keyboard, goes to the other
+place.
+
+### The yard
+
+One open island (`yard.rs`) of things that come apart (`bolts.rs`). **Gold comes off**: every gold
+bolt can be knocked out by a boot, by the hull, by leaning on it a moment, by a slam near it, or by
+something else falling on what it holds.
+
+| Thing | What happens |
+|---|---|
+| Crates, wall | Stacked, not bolted: walk through them |
+| Tower | Leans away on two bolts. One holds it; with both out it falls on the crates behind it and lands in pieces |
+| Logs | Held on a ramp by a gate with two bolts. They roll across the yard |
+| Dominoes | Push the first. The last one hits the logs' gate and knocks it open |
+| Weight | Hangs over a pile of crates; its cable is tied to a bolt low on the frame |
+| Shed | Four walls, each on a bolt, and a roof lying on them |
+
+- When a thing's last bolt comes out its name shows and time slows for a moment.
+- Pieces burst a few seconds after they are knocked, and at once when the spider walks into them, so
+  rubble never holds it up.
+- A thing that is all gone stands again a while later, once the spider is away from it. So there is
+  always something to break, and no end.
+- `bolts.rs` knows nothing of the spider (it is told what strikes, and where), so it can move to
+  GFG-Engine once it has proved itself. Its numbers are `lab.json`'s `bolts`; how much pull each
+  bolt can hold is given where it is placed.
+- `cargo run --release -p spider-lab --example yard` drives round it and prints what came down.
+
+### The course
 
 Floating islands in the sky, left to right (`room.rs`); fall off and you are back at the last
 checkpoint:

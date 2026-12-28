@@ -15,7 +15,8 @@
 //! | Up / Down | both sticks up / down |
 //! | Left / Right | turn: one stick up, the other down |
 //! | Space | both sticks apart (tap: jump, hold: rear up) |
-//! | R | the course from the start |
+//! | R | start again |
+//! | C | the yard, or the course |
 //! | [ / ] | balance assist down / up |
 
 use std::cell::RefCell;
@@ -32,7 +33,7 @@ use gfg_scene::{paint_scene, SceneRenderer, Style};
 use glam::Vec2;
 
 use crate::hud;
-use crate::lab::Lab;
+use crate::lab::{Lab, Place};
 use crate::look;
 use crate::moves::{Moves, Sticks};
 use crate::steer::{Fingers, Hand, Level, Steering};
@@ -134,6 +135,13 @@ impl LabState {
         }
     }
 
+    /// Goes to the other place: the yard, or the course.
+    pub fn go_on(&mut self) {
+        let next: Place = self.lab.place().next();
+        self.lab.go(next);
+        self.level = Level::default();
+    }
+
     /// Presses the corner buttons, and gives the touches that are for steering.
     fn touches(&mut self) -> Vec<(u64, Vec2)> {
         let all: Vec<(u64, Vec2)> = agg_gui::touch_points::active()
@@ -147,7 +155,15 @@ impl LabState {
                 || s.fingers.has(id)
         };
         for &(id, at) in &all {
-            if known(self, id) || at.y < self.size.y - CORNER {
+            if known(self, id) || at.y < self.size.y - 2.0 * CORNER {
+                continue;
+            }
+            if at.y < self.size.y - CORNER {
+                // Under the steering, the button to the other place.
+                if at.x > self.size.x - CORNER {
+                    self.go_on();
+                    self.spare.push(id);
+                }
                 continue;
             }
             if at.x < CORNER {
@@ -362,6 +378,7 @@ impl Widget for LabView {
             Event::KeyDown { key, .. } => {
                 match key {
                     Key::Char('r') | Key::Char('R') => s.lab.reset(),
+                    Key::Char('c') | Key::Char('C') => s.go_on(),
                     Key::Char('[') => {
                         s.lab.controller.assist = (s.lab.controller.assist - 0.1).max(0.0)
                     }

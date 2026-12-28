@@ -15,6 +15,8 @@ enum Look {
     Shard,
     /// A glowing ball that flies out and shrinks.
     Spark,
+    /// A gold nut tumbling away from where it was knocked out.
+    Nut,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -111,6 +113,31 @@ impl Effects {
         self.step(at, 1.0);
     }
 
+    /// A bolt knocked out: a gold nut flying `out`, and sparks.
+    pub fn bolt(&mut self, at: Vec3, out: Vec3, size: f32, color: u32) {
+        let spin = 14.0 + self.roll() * 10.0;
+        let p = Particle {
+            look: Look::Nut,
+            at,
+            velocity: out * 5.0 + Vec3::Z * 7.0,
+            age: 0.0,
+            life: 1.1,
+            size,
+            color,
+            spin,
+        };
+        self.add(p);
+        self.burst(at, color, 12, 5.0);
+    }
+
+    /// Shards over the whole of a piece `size` that breaks.
+    pub fn shatter(&mut self, at: Vec3, size: Vec3, color: u32) {
+        for _ in 0..((size.x * size.y * size.z).cbrt() * 2.0).clamp(1.0, 4.0) as usize {
+            let spread = Vec3::new(self.roll(), self.roll(), self.roll()) - 0.5;
+            self.smash(at + spread * size.min_element(), color);
+        }
+    }
+
     /// Sparks of `color` flying from a point: a roller popping, or the goal reached.
     pub fn burst(&mut self, at: Vec3, color: u32, count: usize, speed: f32) {
         for _ in 0..count {
@@ -158,7 +185,7 @@ impl Effects {
             p.at += p.velocity * dt;
             match p.look {
                 Look::Puff => p.velocity *= (-4.0 * dt).exp(),
-                Look::Shard => p.velocity.z -= 14.0 * dt,
+                Look::Shard | Look::Nut => p.velocity.z -= 14.0 * dt,
                 Look::Spark => {
                     p.velocity *= (-2.5 * dt).exp();
                     p.velocity.z -= 5.0 * dt;
@@ -177,6 +204,7 @@ impl Effects {
                 Look::Puff => (Shape::Sphere, (t * 6.0).min(1.0) * (1.0 - t * t), 0.6),
                 Look::Shard => (Shape::Box, 1.0 - t * t, 0.0),
                 Look::Spark => (Shape::Sphere, 1.0 - t, 1.0),
+                Look::Nut => (Shape::HexPrism, 1.0 - t.powi(4), 0.35),
             };
             let size = p.size * scale;
             if size <= 0.005 {
@@ -185,7 +213,7 @@ impl Effects {
             let turn = Quat::from_axis_angle(Vec3::new(0.6, 0.3, 0.74).normalize(), p.spin * p.age);
             let model = Mat4::from_scale_rotation_translation(Vec3::splat(size), turn, p.at);
             let mut instance = Instance::new(shape, model, srgb(p.color)).glowing(glow);
-            if p.look != Look::Shard {
+            if !matches!(p.look, Look::Shard | Look::Nut) {
                 instance = instance.without_outline();
             }
             out.push(instance);

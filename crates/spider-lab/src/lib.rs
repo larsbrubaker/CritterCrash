@@ -1,6 +1,6 @@
 //! spider-lab: the physics prototype (Docs/PROTO_PHYSICS.md). A six-legged spider stands on
-//! servo-driven legs in a Box3D world, steered tank style with two sticks, and runs a short
-//! course of things to smash, cross and jump. Its desktop window is `spider-lab-native`; its
+//! servo-driven legs in a Box3D world, steered tank style with two sticks, in a yard of
+//! things to knock down or along a short course of things to smash, cross and jump. Its desktop window is `spider-lab-native`; its
 //! page in a browser is `spider-lab-web` (`/lab/` on the site). A prototype: what proves itself
 //! here moves into the shared engine in general terms.
 //!
@@ -13,6 +13,7 @@
 //! - `moves`: two sticks to a command for the legs, and the tricks read from them.
 //! - `steer`: one thumb, or the tilt of the device, to the way to go.
 //! - `room`: the course: islands, things to break, a bridge, rollers, a seesaw, the goal.
+//! - `yard`: an open yard of things to knock down; `bolts`: what comes apart, and how.
 //! - `effects`: dust, shards and sparks, for the eye.
 //! - `camera`: the camera that turns with the spider and pulls back with speed.
 //! - `lab`: the whole of it, run in fixed steps, and the run from the start to the goal.
@@ -21,6 +22,7 @@
 //!   `hud`: what is drawn over the scene.
 
 pub mod b3;
+pub mod bolts;
 pub mod camera;
 pub mod controller;
 pub mod effects;
@@ -36,7 +38,8 @@ pub mod spider;
 pub mod steer;
 pub mod tuning;
 pub mod view;
+pub mod yard;
 
-pub use lab::Lab;
+pub use lab::{Lab, Place};
 pub use moves::Sticks;
 pub use tuning::Tuning;
