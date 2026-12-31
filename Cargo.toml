@@ -40,10 +40,10 @@ gfg-pad = { path = "libs/GFG-Engine/crates/gfg-pad" }
 critter-crash = { path = "crates/critter-crash" }
 critter-pad = { path = "crates/critter-pad" }
 box3d-rust = { path = "libs/box3d-rust", version = "0.5.0" }
-agg-gui = { path = "libs/agg-gui/agg-gui", version = "0.10.0", default-features = false }
-agg-gui-wgpu = { path = "libs/agg-gui/agg-gui-wgpu", version = "0.12.0", default-features = false }
-agg-gui-shell = { path = "libs/agg-gui/agg-gui-shell", version = "0.12.0" }
-agg-gui-web-shell = { path = "libs/agg-gui/agg-gui-web-shell", version = "0.11.0", default-features = false }
+agg-gui = { path = "libs/agg-gui/agg-gui", version = "0.11.2", default-features = false }
+agg-gui-wgpu = { path = "libs/agg-gui/agg-gui-wgpu", version = "0.13.0", default-features = false }
+agg-gui-shell = { path = "libs/agg-gui/agg-gui-shell", version = "0.13.0" }
+agg-gui-web-shell = { path = "libs/agg-gui/agg-gui-web-shell", version = "0.12.0", default-features = false }
 glam = { version = "0.30", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
